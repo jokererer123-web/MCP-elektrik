@@ -19,11 +19,12 @@ Live through COM on Windows, or headless through ezdxf anywhere — one typed co
 
 </div>
 
-> **v1.8 release snapshot:** 258 tools · 13 resources · 5 prompt templates · 7593 collected tests.
-> 258 is the **registered** count. Since 1.8.0 a default install lists six over `tools/list`
+> **v1.8 release snapshot:** 264 tools · 13 resources · 5 prompt templates · 7686 collected tests.
+> 258 is the upstream **registered** count; the `elec` pack added in this fork brings it to 264.
+> Since 1.8.0 a default install lists six over `tools/list`
 > (`DISCOVERY_MODE=search`: `search_tools`, `describe_tool`, `call_tool` and the three
 > `DISCOVERY_PINNED` tools), and every tool the profile and packs allow stays callable by name;
-> `DISCOVERY_MODE=off` lists 253: the 252 a default profile enables (`ENABLE_3D` unset hides the five
+> `DISCOVERY_MODE=off` lists 259: the 258 a default profile enables (`ENABLE_3D` unset hides the five
 > solids) plus `describe_tool`. `system_about` is the runtime authority.
 
 ## What's new in 1.8
@@ -98,22 +99,65 @@ Earlier releases, 1.7 and 1.6 included, are in the [changelog](https://github.co
 
 </div>
 
+## Elektrik paketi (`elec`)
+
+Bu çatalda proje, Türkiye'deki elektrik uygulama projesi pratiğine göre çalışan yeni bir dikey paket
+geliyor: `elec`. Mimari paketle aynı kalıptadır — semboller kodda yazılmış **gerçek bloklar**, katman
+isimleri ve sembol biçimi tek bir yapılandırma dosyasından (`engineering/elec/config.py`) değişir,
+varsayılan ölçek **1:50**'dir ve her sayı kodla hesaplanıp testle doğrulanır. Asıl yazarın adı ve
+MIT lisansı korunur.
+
+**Altı araç**
+
+| Araç | Yaptığı iş |
+| --- | --- |
+| `elec_symbol_list` / `elec_symbol_insert` | 22 sembolük katalog: tek ve çift kutuplu anahtar, komütatör, çapraz anahtar; topraklı, trifaze ve UPS prizi; dört armatür çeşidi; buat ve kare buat; ana ve tali dağıtım panoları; zayıf akım için telefon, data, TV, kamera, yangın alarm butonu, duman dedektörü ve siren. Her biri `TAG` öznitelikli gerçek bir blok. |
+| `elec_place` | Mevcut planı `drawing_understand` motoruyla okur (veya verilen planı kullanır), kapının açılış yönünün tersine anahtar ve yanına priz koyar, duvar boyunca prizler ve her odanın ölçülen ağırlık merkezine armatür koyar; banyonun zon mesafelerini (HD 60364-7-701) kontrol eder ve geri çekilen her sembolü nedeni ve mesafesiyle raporlar. |
+| `elec_line_draw` | Anahtardan armatüre kumanda hattı, devre hatları ve zayıf akım hatları; her biri kendi katmanında ve `ACADMCP_ELEC` XDATA yüküyle. |
+| `elec_load_schedule` | Devre başına güç, gerilim, akım, kesit ve sigortayı TS HD 60364-4-43 / 5-52 ve Elektrik İç Tesisleri Yönetmeliği madde 57'den hesaplar; Türkçe etiketli tablo olarak çizer. |
+| `elec_single_line` | Pano, şalterler, kaçak akım rölesi, bara ve devre çıkışları; yük cetveliyle **aynı `compute_circuit` satırlarını** kullanır, bu yüzden iki çıktı asla uyuşmaz. |
+
+**Hesaplar tahmin değil, kod.** Örnek: 3000 W, 230 V, cos φ 1, 20 m priz hattı B1 döşemede
+Ib = 13,04 A → B16 A; 2,5 mm²'nin 24 A taşıma kapasitesi akımdan yeterli olsa da gerilim düşümü
+%2,04 olduğu için kesit 4 mm²'ye çıkar (%1,28). Bir gerilim düşümü sınırını hiçbir standart
+kesit karşılamadığında paket en büyük kesiti ve gerçek düşümleriyle `ok=False` döner; sessizce
+yukarı yuvarlamaz. Bu sayılar `tests/test_elec_schedule.py` içinde kaynağı belirtilen yayınlanmış
+örneklerden türetilerek doğrulanır.
+
+**Kaynaklar.** Koda sabit yapıştırılan her madde `engineering/elec/standards.py` içinde kaynağıyla
+listelenir: Elektrik İç Tesisleri Yönetmeliği madde 57; TS HD 60364-4-41, 4-43, 5-52 ve 7-701;
+Elektrik Tesislerinde Topraklama Yönetmeliği ile TS HD 60364-5-54; Binaların Yangından Korunması
+Hakkında Yönetmelik madde 74-75 ile TS EN 54 serisi.
+
+**Bilinen eksikler**
+
+- IEC 60617 şematik sembol kütüphanesi yok; semboller Türk uygulama planı sembolleridir.
+- Tel numaralandırma (wire numbering) yok.
+- Elektrik eleştirisi (critique) yok; `drawing_critique` yalnızca çizim disiplinini denetler.
+- Duman dedektörü aralığı (EN 54-14 6.5.2.3) ve yangın butonu erişim mesafesi (60 m) henüz otomatik
+  kontrol edilmiyor.
+- Kısa devre akımı, ark-ışın ve enerji kalitesi hesapları kapsam dışı.
+- Topraklama direnci ve potansiyel dengeleme hesabı yapılmıyor.
+
+> **Son kontrol:** Bu paket bir hazırlık aracıdır. Resmi projede imza yetkisi olan elektrik
+> mühendisinin son kontrolü şarttır; çizimleri `DRAFT` olarak etiketleyin.
+
 ## Why this exists
 
 <details>
 <summary><b>Why six tools are listed, and what the whole catalog costs</b></summary>
 
-**A big MCP server is expensive to be connected to.** Listing the whole catalog (`DISCOVERY_MODE=off`, 253 tools) costs a client **59,138 tokens** of prompt payload before it has asked for anything. Since 1.8.0 a default install lists six tools instead - `search_tools`, `describe_tool`, `call_tool` and the three `DISCOVERY_PINNED` tools - for **1,026 tokens**, and every tool stays callable by name.
+**A big MCP server is expensive to be connected to.** Listing the whole catalog (`DISCOVERY_MODE=off`, 260 tools) costs a client **61,243 tokens** of prompt payload before it has asked for anything. Since 1.8.0 a default install lists six tools instead - `search_tools`, `describe_tool`, `call_tool` and the three `DISCOVERY_PINNED` tools - for **1,026 tokens**, and every tool stays callable by name.
 
-**A drafter searches for `FILLET`, not `entity_fillet`.** Before the corpus, those command names appeared in no tool name or description. That was `df = 0` against a stock index: the tools were not ranked badly, they were *absent*. The fix was data: an authored corpus of **207 AutoCAD command names and 1,480 distinct synonym phrases** covering all 258 registered tools. A test refuses to let a tool exist without one.
+**A drafter searches for `FILLET`, not `entity_fillet`.** Before the corpus, those command names appeared in no tool name or description. That was `df = 0` against a stock index: the tools were not ranked badly, they were *absent*. The fix was data: an authored corpus of **207 AutoCAD command names and 1,480 distinct synonym phrases** covering all 264 registered tools. A test refuses to let a tool exist without one.
 
 | Advertised surface | Tools listed | Prompt payload | Wire (`tools/list`) | 1.7.0 prompt payload | 1.7.0 wire |
 |---|---:|---:|---:|---:|---:|
 | `DISCOVERY_MODE=search` (default since 1.8.0, with the three pins) | 6 | **1,026** | 1,300 | — | — |
 | `DISCOVERY_MODE=search`, `DISCOVERY_PINNED=""` | 3 | **220** | 230 | 455 | 503 |
-| `DISCOVERY_MODE=off` (`TOOL_PROFILE=full`) | 253 | 59,138 | 78,391 | 62,471 (243 tools) | 89,350 |
-| `DISCOVERY_MODE=off`, `TOOL_PACKS=core,mech` | 207 | 46,767 | 62,425 | 47,955 (198) | 69,391 |
-| `DISCOVERY_MODE=off`, `TOOL_PACKS=core,arch` | 204 | 44,901 | 60,289 | 46,679 (196) | 67,974 |
+| `DISCOVERY_MODE=off` (`TOOL_PROFILE=full`) | 260 | 61,243 | 81,068 | 62,471 (243 tools) | 89,350 |
+| `DISCOVERY_MODE=off`, `TOOL_PACKS=core,mech` | 208 | 47,508 | 63,244 | 47,955 (198) | 69,391 |
+| `DISCOVERY_MODE=off`, `TOOL_PACKS=core,arch` | 204 | 44,988 | 60,376 | 46,679 (196) | 67,974 |
 | `DISCOVERY_MODE=off`, `TOOL_PACKS=core` | 192 | 40,722 | 55,169 | 41,902 (184) | 61,546 |
 | `DISCOVERY_MODE=off`, `TOOL_PROFILE=lean` | 68 | 16,182 | 21,189 | 17,945 (66) | 25,146 |
 | Server instructions (the longest text the builder writes) | — | 199 | 199 | 461 | 461 |
@@ -197,7 +241,7 @@ It works with Claude Desktop, Cursor, or any stdio MCP host. For HTTP, run `auto
 | Understanding & takeoffs | `drawing_understand` reads a drawing somebody else made in one call: declared vs inferred units, robust extents and the outlier behind them, plan copies, each layer's discipline and service in five languages, tags, rooms. `drawing_scale_check` says whether a P&ID is to scale against its layout. `pipe_takeoff` / `cable_takeoff` take the topology from the P&ID and the lengths from the layout (rectilinear MST, statuses A/B/C, power never invented) into a Turkish / English / Russian workbook. `drawing_diff` compares revisions; `drawing_topology_check` finds dangling ends, near misses and crossings |
 | P&ID | catalogue blocks with ports and tags (ISO 10628-2 / ISA-5.1), port-to-port lines with ISA-5.1 classes and line numbers, `pid_graph` reads any P&ID back with confidence, instrument index / line list / equipment list, `pid_from_spec` one-call sheets. An `avoid` line (`pid_line_draw(route="avoid", clearance=, keep_out=)`, `pid_from_spec`'s `sheet.routing: "avoid"`) goes round the vessels between its ports, and `obstacle_hits` / the `pid_line_through_symbol` focus say when a line does not. `pid_project` checks a project of several sheet files without modifying any: off-page links matched across files, cross-sheet duplicate tags, line-number continuity, and the three lists merged with a `sheet` column (last result: `autocad://pid/project/last`) |
 | Styles & standards | ISO-25 / ANSI dimension styles, ISOCP / ROMANS text styles, ISO / ANSI leader styles from authored presets; `drawing_apply_standard("iso")` sets all of it plus units and the `mech` layers in one call; `changed` reports only what moved |
-| Discovery | the default since 1.8.0 (`DISCOVERY_MODE=search`): a client lists `search_tools`, `describe_tool`, `call_tool` and the `DISCOVERY_PINNED` tools (`cad_batch`, `drawing_info`, `entity_list`), and can still call every tool by name. `search_tools` is ranked over an AutoCAD command and synonym corpus — `FILLET`, `BPOLY`, `QSELECT`, `WBLOCK`, `OVERKILL`, `CHSPACE` each rank **#1** among the 252 tools a default install searches (the v9 `tool_discovery` task); `describe_tool` returns one hit's full input schema, risk, pack and its docstring's own examples, or up to 25 with `names=[...]`. The server instructions name only the tools the client can see and teach batching first |
+| Discovery | the default since 1.8.0 (`DISCOVERY_MODE=search`): a client lists `search_tools`, `describe_tool`, `call_tool` and the `DISCOVERY_PINNED` tools (`cad_batch`, `drawing_info`, `entity_list`), and can still call every tool by name. `search_tools` is ranked over an AutoCAD command and synonym corpus — `FILLET`, `BPOLY`, `QSELECT`, `WBLOCK`, `OVERKILL`, `CHSPACE` each rank **#1** among the 258 tools a default install searches (the v9 `tool_discovery` task); `describe_tool` returns one hit's full input schema, risk, pack and its docstring's own examples, or up to 25 with `names=[...]`. The server instructions name only the tools the client can see and teach batching first |
 | Batching | `cad_batch` runs a step list in one round trip and, since 1.8.0, is all or nothing by default (`on_error="auto"`: a batch that writes is rolled back on a failure; `on_error="stop"` keeps the steps before it). A literal handle that names no entity refuses the whole batch before anything runs (`unknown_handle`); the result carries `changes` {added, deleted, counts} and `label=` names it in the history. `entity_delete_many` deletes all of its handles or none. `fields=` projects 11 result-heavy tools |
 | Paper space | tab lifecycle, viewports, `entity_change_space` (CHSPACE), `drawing_export_pdf(layout=…)` |
 | Page setup & templates | ISO 216 / ANSI Y14.1 sheets, ctb catalog, `page_setup_apply` on both engines (`paper` also takes a canonical media name exactly as AutoCAD spells it, e.g. `ISO_full_bleed_A3_(420.00_x_297.00_MM)`, or a catalogue paper with `bleed="full_bleed"` / `"expand"`; the name's numbers fix the sheet size and orientation, a contradicting `orientation` is refused, and on a live seat a media the device does not list in `GetCanonicalMediaNames()` is refused with its three closest names, #18), and `batch_plot` with every sheet size read back from its PDF's `/MediaBox`. Five bundled templates, built by the server's own tools and pinned reproducible: `drawing_new(template="iso_a3_mech")`, `iso_a1_arch`, `iso_a3_pid`, `ansi_b_mech`, `ansi_d_arch`. Save any drawing as a template (`.dwt` on live AutoCAD; `dwt_write` refused headlessly) |
@@ -217,7 +261,7 @@ It works with Claude Desktop, Cursor, or any stdio MCP host. For HTTP, run `auto
 | Session metrics | `system_status(metrics=True)` reports this connection's calls, `by_tool`, `result_bytes`, `errors_by_kind` and p50 / p95 ms, and on a live seat each COM job's queue / guard / work / refresh / counter ms; off by default. `system_status.operations` is a short summary (`{count, last, unknown_commit}`); `drawing_history` lists the calls |
 | Live speed | the live engine refreshes the display once per COM job (`Update()` of the entity for a single create, one Regen otherwise; `COM_REFRESH_MODE=regen` for a seat where `Update()` does not paint), `entity_batch_create` / `entity_delete_many` run as one STA job sliced inside `COM_CALL_TIMEOUT`, and the corner operations read only the target block's new entities. `benchmarks/perf_com.py` measures it against v1.7.0 on a live seat: on AutoCAD 2026 three of its four targets are missed (see *What this release is bad at*) |
 
-<sub>258 tools in 28 groups. <code>TOOL_PACKS=core</code> hides these from a client that needs none of them: the ten <code>pid_*</code> tools, the 22 environment tools, the 16 mechanical tools, the 12 architectural tools and the two plant takeoffs. <code>TOOL_PACKS=core,mech</code> keeps the mechanical ones, <code>TOOL_PACKS=core,arch</code> the architectural ones, and <code>TOOL_PACKS=core,plant</code> the takeoffs. There are also 13 resources that cost nothing in the tool budget (<code>autocad://drawing/info</code>, <code>layers</code>, <code>blocks</code>, <code>entities/stats</code>, <code>entities/{layer_name}</code>, <code>system/status</code>, <code>pid/symbols</code>, <code>pid/project/last</code>, <code>standards/isa51</code>, <code>standards/coverage</code>, <code>critique/focuses</code>, and the task recipes <code>recipes/index</code> and <code>recipes/{recipe_id}</code> - seven recipes, among them <code>layer_cleanup</code> and <code>dimension_part</code>, each one <code>cad_batch</code>) and 5 prompt templates.</sub>
+<sub>264 tools in 29 groups. <code>TOOL_PACKS=core</code> hides these from a client that needs none of them: the ten <code>pid_*</code> tools, the 22 environment tools, the 16 mechanical tools, the 12 architectural tools, the six <code>elec_*</code> tools and the two plant takeoffs. <code>TOOL_PACKS=core,mech</code> keeps the mechanical ones, <code>TOOL_PACKS=core,arch</code> the architectural ones, and <code>TOOL_PACKS=core,plant</code> the takeoffs; <code>TOOL_PACKS=core,elec</code> keeps the electrical tools (see below). There are also 13 resources that cost nothing in the tool budget (<code>autocad://drawing/info</code>, <code>layers</code>, <code>blocks</code>, <code>entities/stats</code>, <code>entities/{layer_name}</code>, <code>system/status</code>, <code>pid/symbols</code>, <code>pid/project/last</code>, <code>standards/isa51</code>, <code>standards/coverage</code>, <code>critique/focuses</code>, and the task recipes <code>recipes/index</code> and <code>recipes/{recipe_id}</code> - seven recipes, among them <code>layer_cleanup</code> and <code>dimension_part</code>, each one <code>cad_batch</code>) and 5 prompt templates.</sub>
 
 **Three rules worth knowing.**
 
@@ -398,6 +442,20 @@ A `.dwt` template is the same case (`dwt_write`): a `.dwt` is a DWG container, s
 
 **Nominal, not standard.** The furniture and sanitary blocks carry nominal catalogue sizes and say so. The stair tool reports the Blondel relation (2R + G within 600–650 mm) as a design rule, never as a building code. The `arch` layer colours are a repository convention: ISO 13567 fixes the names, not the colours. Labels speak English or Turkish; any other `lang` is refused with the list.
 
+### Known limitations of the electrical track
+
+**Drafting symbols, not IEC 60617 schematics.** The 22 symbols are the ones a Turkish application plan uses — tek/çift kutuplu anahtar, komütatör, çapraz anahtar, topraklı/trifaze/UPS priz, armatür, buat, pano and the weak-current marks. There is no IEC 60617 symbol library, no wire numbering and no electrical critique; `drawing_critique` checks drafting discipline only. A circuit this pack draws still has to be reviewed by an engineer.
+
+**The configuration is one file, and it is the office's to change.** `engineering/elec/config.py` holds every layer name, every height, every minimum section and the RCD threshold. Nothing else in the package hardcodes a layer name. The `elec` layer colours are a repository convention: the standards fix names, not colours.
+
+**Ampacity is one cited table, not the truth.** The sections come from a published PVC-copper table (30 °C, methods B1/B2/C) and are split by loaded-conductor count. Another table, another insulation or another installation method can differ; the source and the method are printed in every schedule. Method B2 has no cited single-phase column and is refused by name. Temperature and grouping factors are the two published values only.
+
+**The voltage-drop check is the last word on section, not the first.** `compute_circuit` picks the smallest section that carries the corrected current *and* keeps the drop inside its limit; when none does, it reports the largest candidate with its real drop and `ok=False` instead of silently rounding up.
+
+**Placement is rule-based on measured geometry, and it says what it skipped.** `elec_place` reads the plan's rooms and doors, puts the switch opposite the swing with a socket beside it, spaces sockets along the walls and centres a luminaire in each room. Anything it will not place — a socket inside a bathroom exclusion zone, for instance — comes back in `omitted` with a reason and a distance, never silently dropped. It does not yet check detector coverage or the fire-alarm call point's access distance.
+
+**The single-line diagram cannot disagree with the schedule.** Both read the same `compute_circuit` rows, so the board's breakers and the table's rows are one computation, not two that might drift.
+
 </details>
 
 ## Configuration
@@ -413,7 +471,7 @@ Nothing loads a `.env` file — export these, or set them in your MCP client's `
 | `CAD_PROGID` | `AutoCAD.Application` | COM ProgID the live backend attaches to |
 | `CAD_LAUNCH` | `auto` | Whether the live engine may start the CAD application when none is running: `auto` attaches, else starts it (and quits an instance it started that never accepts `Visible`); `never` attaches only, and the first call and `system_launch` answer `cad_not_running` instead. An unknown value stops the server at startup |
 | `TOOL_PROFILE` | `full` | `lean` (67 curated tools, 57 with `TOOL_PACKS=core`) or `full` |
-| `TOOL_PACKS` | `all` | Vertical packs to advertise: `core,pid,settings,mech,arch,plant` (`core` always on) |
+| `TOOL_PACKS` | `all` | Vertical packs to advertise: `core,pid,settings,mech,arch,elec,plant` (`core` always on) |
 | `DISCOVERY_MODE` | `search` | `search` (the default since 1.8.0) lists `search_tools` + `call_tool` + `describe_tool` and the `DISCOVERY_PINNED` tools, and every tool stays callable by name; `off` advertises the full catalog (the 1.7 default). An unknown value falls back to `off` with a warning |
 | `DISCOVERY_PINNED` | `cad_batch,drawing_info,entity_list` | Comma-separated tools search mode lists directly, as shortened cards (full input schema; `describe_tool` returns the whole description). Empty pins nothing; a pin the profile or packs hide is not listed, an unregistered name is warned about at startup |
 | `ENABLE_3D` | `false` | Expose the opt-in `solid_*` tools (COM) |

@@ -751,10 +751,10 @@ def test_the_catalog_s_pack_names_are_the_server_s():
 
 
 @pytest.mark.asyncio
-async def test_the_electrical_prompt_says_schematics_are_a_1_9_item(client):
+async def test_the_electrical_prompt_points_at_the_elec_pack(client):
     text = await _prompt_text(client, "prompt_electrical_schematic", {"circuit_name": "MDP-2"})
-    assert "1.9.0" in text and "MDP-2" in text
-    assert "block_define" in text and "drawing_critique" in text
+    assert "elec_symbol_list" in text and "elec_load_schedule" in text and "MDP-2" in text
+    assert "elec_single_line" in text and "drawing_finalize" in text
     assert "rectangle with diagonal line" not in text, "no hand-drawn symbol recipes"
 
 

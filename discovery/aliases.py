@@ -2574,6 +2574,97 @@ TOOL_ALIASES: dict[str, ToolAliases] = {
             "mimari plan",
         ),
     ),
+    # ── Electrical (SECTION 25B, pack `elec`) ────────────────────────────────
+    # No AutoCAD command draws an electrical plan, so `acad` is empty. The
+    # words are the Turkish practice's own: anahtar, priz, armatür, buat,
+    # yük cetveli, tek hat şeması.
+    "elec_symbol_list": ToolAliases(
+        acad=(),
+        synonyms=(
+            "electrical symbol catalogue",
+            "list electrical symbols",
+            "switch socket luminaire symbols",
+            "weak current symbols",
+            "elektrik sembolleri",
+            "elektrik sembol kataloğu",
+            "anahtar sembolü",
+            "priz sembolü",
+            "armatür sembolü",
+            "sembol listesi",
+        ),
+    ),
+    "elec_symbol_insert": ToolAliases(
+        acad=(),
+        synonyms=(
+            "insert an electrical symbol",
+            "place a switch symbol",
+            "place a socket symbol",
+            "draw a luminaire",
+            "tagged electrical block",
+            "elektrik sembolü yerleştir",
+            "anahtar çiz",
+            "priz çiz",
+            "armatür çiz",
+            "buat çiz",
+            "sembol yerleştir",
+        ),
+    ),
+    "elec_place": ToolAliases(
+        acad=(),
+        synonyms=(
+            "electrify a plan",
+            "place switches and sockets by room",
+            "place devices by door swing",
+            "bathroom zone check",
+            "oda bazlı elektrik yerleşimi",
+            "anahtar priz yerleştir",
+            "kapı yanına anahtar",
+            "banyo elektrik zonaları",
+            "elektrik yerleşim planı",
+        ),
+    ),
+    "elec_line_draw": ToolAliases(
+        acad=(),
+        synonyms=(
+            "draw an electrical line",
+            "control line from switch to luminaire",
+            "final circuit line",
+            "extra low current line",
+            "weak current line",
+            "elektrik hattı çiz",
+            "kumanda hattı",
+            "devre hattı",
+            "zayıf akım hattı",
+            "hat çek",
+        ),
+    ),
+    "elec_load_schedule": ToolAliases(
+        acad=(),
+        synonyms=(
+            "compute the load schedule",
+            "cable size and breaker per circuit",
+            "voltage drop check",
+            "yük cetveli",
+            "yük cetveli hesapla",
+            "kablo kesiti hesabı",
+            "sigorta seçimi",
+            "gerilim düşümü",
+            "amper hesabı",
+        ),
+    ),
+    "elec_single_line": ToolAliases(
+        acad=(),
+        synonyms=(
+            "draw the single line diagram",
+            "panel diagram",
+            "breaker and rcd layout",
+            "tek hat şeması",
+            "tek hat şeması çiz",
+            "pano şeması",
+            "dağıtım pano şeması",
+            "kaçak akım rölesi şeması",
+        ),
+    ),
     # ── Understanding & QA (SECTION 26, track H group U) ────────────────────
     # No AutoCAD command reads a foreign drawing back as a report, so `acad`
     # is empty. UNITS stays with drawing_settings (it sets units; this reads

@@ -3357,6 +3357,9 @@ class ComBackend(ComCheckpoints, AutoCADBackend):
             backend="com",
             features={
                 "drawing_2d": FeatureCapability(True, "native"),
+                # The `elec` pack computes its plan, schedule and diagram on
+                # shared primitives, so both engines report it the same way.
+                "electrical_plan": FeatureCapability(True, "computed"),
                 "dxf": FeatureCapability(True, "native"),
                 "dwg": FeatureCapability(True, "native"),
                 "pdf": FeatureCapability(True, "native"),

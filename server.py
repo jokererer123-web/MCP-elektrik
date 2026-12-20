@@ -1561,6 +1561,7 @@ _GROUP_TAG_PRIORITY = (
     "pid",
     "mech",
     "arch",
+    "elec",
     "understand",
     "plant",
     "sheet",
@@ -1594,6 +1595,7 @@ _GROUP_TAG_LABELS = {
     "pid": "pid",
     "mech": "mechanical",
     "arch": "architecture",
+    "elec": "electrical",
     "understand": "understanding",
     "plant": "plant",
     "sheet": "sheet",
@@ -1881,7 +1883,7 @@ SOLID_TOOL_NAMES = frozenset(
 # mechanically should not pay for the P&ID surface, and a client that never
 # talks to a live seat should not pay for the environment surface. Styles and
 # page setup (SECTION 18/19) are drafting essentials and stay in core.
-TOOL_PACK_NAMES = ("core", "pid", "settings", "mech", "arch", "plant")
+TOOL_PACK_NAMES = ("core", "pid", "settings", "mech", "arch", "elec", "plant")
 PACK_TOOL_NAMES: dict[str, frozenset[str]] = {
     "pid": frozenset(
         {
@@ -1966,6 +1968,19 @@ PACK_TOOL_NAMES: dict[str, frozenset[str]] = {
             "arch_catalogue_insert",
             "arch_dimension_chains",
             "arch_plan_from_spec",
+        }
+    ),
+    # SECTION 25B - the Turkish electrical package: the symbol catalogue, the
+    # placement engine, the three line kinds, the load schedule and the
+    # single-line diagram (see README "Elektrik paketi").
+    "elec": frozenset(
+        {
+            "elec_symbol_list",
+            "elec_symbol_insert",
+            "elec_place",
+            "elec_line_draw",
+            "elec_load_schedule",
+            "elec_single_line",
         }
     ),
     # SECTION 27 - the plant takeoffs: pipe and cable quantities whose topology
@@ -13753,6 +13768,269 @@ async def arch_plan_from_spec(
 
 
 # ---------------------------------------------------------------------------
+# ── SECTION 25B: Electrical (6 tools, pack `elec`) ──────────────────────────
+# ---------------------------------------------------------------------------
+#
+# The Turkish electrical application package (engineering/elec/): a symbol
+# catalogue of real TAG blocks, placement by room and door with the bathroom
+# zone rules, control / circuit / extra-low-current lines on separate layers,
+# a load schedule whose every number is computed from the cited tables, and a
+# single-line diagram that shares that computation. See README "Elektrik
+# paketi"; the standards each constant cites are in engineering/elec/standards.py.
+
+
+@cad_tool(
+    summary="List the electrical symbol catalogue: switches, sockets, luminaires, boards, weak current.",
+    cost="read",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Symbol Catalogue", "readOnlyHint": True},
+    tags={"elec", "query"},
+)
+async def elec_symbol_list(
+    query: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description=(
+                "Words matched against the symbol name, family and its English or "
+                "Turkish label - 'anahtar', 'priz', 'topraklı', 'smoke', 'siren'."
+            ),
+        ),
+    ] = None,
+    family: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="switch | socket | luminaire | box | panel | low_current; omit for all",
+        ),
+    ] = None,
+    lang: Annotated[
+        str, Field(default="tr", description="tr | en - the language of the 'label' column")
+    ] = "tr",
+    ctx: Context = None,
+) -> dict:
+    """Catalogue rows: name, family, both labels, block name, TAG attribute, layer.
+
+    Twenty-two symbols in six families. The outlines are plan symbols at a
+    declared drafting size (paper mm x the plot scale), not a standards value.
+    """
+    from engineering.elec.symbols import FAMILIES, list_symbols
+
+    try:
+        rows = list_symbols(query, family, lang=lang)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    from engineering.elec.config import DEFAULT_CONFIG
+    from engineering.elec.layers import layer_defs
+
+    return {
+        "count": len(rows),
+        "families": list(FAMILIES),
+        "lang": lang,
+        "items": list(rows),
+        "layers": [row[0] for row in layer_defs(DEFAULT_CONFIG)],
+        "size_basis": "declared drafting size (paper mm x plot scale) - not a standards value",
+    }
+
+
+@cad_tool(
+    summary="Insert an electrical symbol as a real block with a TAG attribute.",
+    cost="mutate",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Insert Symbol", "readructiveHint": False},
+    tags={"elec", "create"},
+)
+async def elec_symbol_insert(
+    symbol: Annotated[
+        str, Field(description="Catalogue name from elec_symbol_list, e.g. 'switch_single', 'socket_grounded'")
+    ],
+    x: Annotated[float, Field(description="Symbol centre X (WCS)")],
+    y: Annotated[float, Field(description="Symbol centre Y (WCS)")],
+    rotation: Annotated[float, Field(default=0.0, description="Degrees CCW about (x, y)")] = 0.0,
+    scale: Annotated[float, Field(default=1.0, gt=0, description="Uniform insert scale")] = 1.0,
+    tag: Annotated[str | None, Field(default=None, description="TAG value; default is the symbol name")] = None,
+    config: Annotated[
+        dict | None, Field(default=None, description="Overrides: scale, layer_*, symbol_paper_mm, ...")
+    ] = None,
+    ctx: Context = None,
+) -> dict:
+    """Define ``ELEC_<SYMBOL>`` once, insert it on the family's layer with TAG set."""
+    from engineering.elec.catalogue import insert_symbol
+    from engineering.elec.config import config_from
+
+    cfg = config_from(config)
+    await ctx.info(f"elec symbol {symbol} at ({x}, {y})")
+    try:
+        return await insert_symbol(
+            _backend(ctx), symbol, at=(x, y), rotation=rotation, scale=scale, tag=tag, config=cfg
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@cad_tool(
+    summary="Place switches, sockets and luminaires on a plan, by room and door, with bathroom zones.",
+    cost="mutate",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Place Symbols", "destructiveHint": False},
+    tags={"elec", "create"},
+)
+async def elec_place(
+    plan: Annotated[
+        dict | None,
+        Field(
+            default=None,
+            description=(
+                "{rooms: [{name, kind, polygon: [[x,y],...], doors: [{at: [x,y], "
+                "swing_deg, width}], bath: {at: [x,y], w, d}}]}. Omit with "
+                "read_from_drawing=True to read the current drawing."
+            ),
+        ),
+    ] = None,
+    read_from_drawing: Annotated[
+        bool,
+        Field(default=False, description="Read the rooms of the current drawing (drawing_understand's engine)"),
+    ] = False,
+    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, heights, spacing, zones")] = None,
+    ctx: Context = None,
+) -> dict:
+    """A switch beside every door opposite the swing, a socket beside it, sockets
+    along the walls, a luminaire at each room's centroid - and the bathroom zone
+    rules applied, with every omission reported and its distance.
+    """
+    from engineering.elec.config import config_from
+    from engineering.elec.place import place_symbols
+
+    cfg = config_from(config)
+    await ctx.info(f"elec place: {'the current drawing' if plan is None else len(plan.get('rooms') or [])}")
+    try:
+        return await place_symbols(_backend(ctx), plan, read_from_drawing=read_from_drawing, config=cfg)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@cad_tool(
+    summary="Draw an electrical line: control, final circuit or extra-low-current, on its own layer.",
+    cost="mutate",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Draw Line", "destructiveHint": False},
+    tags={"elec", "create"},
+)
+async def elec_line_draw(
+    from_: Annotated[dict, Field(description="{x, y} or {handle} of a placed symbol")],
+    to: Annotated[dict, Field(description="{x, y} or {handle}")],
+    kind: Annotated[
+        str, Field(description="control (switch-luminaire) | circuit (board-device) | low_current")
+    ] = "circuit",
+    route: Annotated[
+        str | list, Field(description="auto (orthogonal) | direct | [[x, y], ...] waypoints")
+    ] = "auto",
+    label: Annotated[str | None, Field(default=None, description="Circuit id written along the line")] = None,
+    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, layer_*")] = None,
+    ctx: Context = None,
+) -> dict:
+    """One LWPOLYLINE on the kind's configured layer, with an ACADMCP_ELEC payload."""
+    from engineering.elec.config import config_from
+    from engineering.elec.lines import draw_line
+
+    cfg = config_from(config)
+    await ctx.info(f"elec line {kind}")
+    try:
+        return await draw_line(_backend(ctx), from_, to, kind, route=route, label=label, config=cfg)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@cad_tool(
+    summary="Compute the load schedule (Ib, In, section, Iz, voltage drop) and optionally draw it as a table.",
+    cost="mutate",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Load Schedule", "destructiveHint": False},
+    tags={"elec", "create"},
+)
+async def elec_load_schedule(
+    circuits: Annotated[
+        list[dict],
+        Field(
+            description=(
+                "[{id, name, kind: 'lighting'|'socket'|'motor', phase: 'single'|'three', "
+                "power_w, cos_phi, length_m, method: 'B1'|'B2'|'C', ambient_c, "
+                "circuits_in_conduit, min_section_mm2}]"
+            ),
+        ),
+    ],
+    at: Annotated[
+        list[float] | None,
+        Field(default=None, description="Draw the Turkish table with its top-left corner here (WCS)"),
+    ] = None,
+    title: Annotated[str | None, Field(default=None, description="Table title; default 'Yük Cetveli'")] = None,
+    config: Annotated[dict | None, Field(default=None, description="Overrides: voltages, rho, drop limits, minima")] = None,
+    ctx: Context = None,
+) -> dict:
+    """Every circuit's Ib, In, curve, section, Iz and voltage drop, computed from
+    the cited tables - and, with ``at``, the same rows drawn as a Turkish TABLE.
+    """
+    from engineering.elec.config import config_from
+    from engineering.elec.schedule import draw_schedule_table, load_schedule
+
+    cfg = config_from(config)
+    await ctx.info(f"elec load schedule: {len(circuits or [])} circuit(s)")
+    try:
+        schedule = load_schedule(circuits, cfg)
+        if at is not None:
+            schedule["table"] = await draw_schedule_table(
+                _backend(ctx), schedule, at=at, title=title, config=cfg
+            )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return schedule
+
+
+@cad_tool(
+    summary="Draw the single-line diagram (board, main breaker, RCD, branches) consistent with the load schedule.",
+    cost="mutate",
+)
+@mcp.tool(
+    annotations={"title": "Electrical: Single-Line Diagram", "destructiveHint": False},
+    tags={"elec", "create"},
+)
+async def elec_single_line(
+    spec: Annotated[
+        dict,
+        Field(
+            description=(
+                "{panel, board: 'panel_main'|'panel_sub', supply: {phase, power_w, cos_phi, "
+                "length_m, method} or {ib_a, curve, section_mm2}, circuits: [same as "
+                "elec_load_schedule], rcd: {socket_ma}}"
+            ),
+        ),
+    ],
+    at: Annotated[list[float], Field(description="The board's centre (WCS)")],
+    title: Annotated[str | None, Field(default=None, description="Reserved; the board name labels it")] = None,
+    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, layers, rcd_socket_ma")] = None,
+    ctx: Context = None,
+) -> dict:
+    """The board, the incoming supply, the main breaker, the residual current
+    device, the busbar and one branch per circuit - every label computed by the
+    same ``compute_circuit`` the load schedule uses, so the two cannot drift.
+    """
+    from engineering.elec.config import config_from
+    from engineering.elec.single_line import draw_single_line
+
+    cfg = config_from(config)
+    await ctx.info(f"elec single line: {spec.get('panel') if isinstance(spec, dict) else '?'}")
+    try:
+        return await draw_single_line(_backend(ctx), spec, at=at, title=title, config=cfg)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
 # ── SECTION 26: Understanding & QA (5 tools) ────────────────────────────────
 # ---------------------------------------------------------------------------
 
@@ -15170,35 +15448,38 @@ def prompt_electrical_schematic(
     circuit_name: str = "Main Distribution Panel",
     voltage: str = "400V/230V",
 ) -> str:
-    """Generate a prompt for creating an electrical schematic diagram."""
-    return f"""You are drafting an electrical schematic for '{circuit_name}' ({voltage}) with the tools this
-server has today.
+    """Generate a prompt for the electrical plan and its single-line diagram."""
+    return f"""You are drafting the electrical plan and single-line diagram for '{circuit_name}' ({voltage})
+with the `elec` pack this server now ships.
 
-WHAT IS NOT HERE YET: electrical schematics are a 1.9.0 item. There is no IEC 60617 symbol
-catalogue, no wire-numbering or ladder tool and no electrical critique, so nothing checks that
-the circuit is right. Label the result a DRAFT, say so in the title block, and keep every
-symbol a real block with attributes so the 1.9.0 tools can read it later.
+WHAT IS HERE NOW (the elec pack, six tools)
+- elec_symbol_list(lang="tr") / elec_symbol_insert: the Turkish application symbol catalogue - tek ve
+  çift kutuplu anahtar, komütatör, çapraz anahtar; topraklı, trifaze ve UPS prizler; armatürler;
+  buat ve kare buat; ana ve tali dağıtım panoları; telefon, data, TV, kamera, yangın alarm butonu,
+  duman dedektörü ve siren - each a real block with a TAG attribute.
+- elec_place(plan=..., read_from_drawing=...): switches and sockets by room and door (the switch
+  opposite the swing, the socket beside it), sockets along the walls, a luminaire at each room's
+  centroid, and the bathroom zone rules of HD 60364-7-701 with every omission reported.
+- elec_line_draw(from_, to, kind="control"|"circuit"|"low_current"): orthogonal routing on the kind's
+  own layer, carrying an ACADMCP_ELEC payload.
+- elec_load_schedule(circuits=[...], at=[x, y]): Ib, In, curve, section, Iz and the voltage drop per
+  TS HD 60364-4-43 / 5-52 and Elektrik İç Tesisleri Yönetmeliği madde 57, drawn as a Turkish table.
+- elec_single_line(spec, at=[x, y]): the board, main breaker, RCD, busbar and one branch per circuit,
+  every label computed by the same rows the schedule draws.
 
 WORKFLOW
-1. drawing_new() — then drawing_settings(settings={{"units": "mm"}}).
-2. layer_create(name, color, linetype, lineweight) for POWER, CONTROL, SYMBOLS, WIRE_NUMBERS,
-   TAGS; lineweights from the ISO 128 series only (0.25 / 0.35 / 0.50 / 0.70 mm).
-3. block_define(name, entities, attdefs) — each symbol ONCE, from typed primitives (line, circle,
-   arc, polyline, text) in block-local mm, with TAG and DESIGNATION attribute definitions, e.g.
-     {{"name": "BREAKER_3P", "entities": [...], "attdefs": [{{"tag": "TAG", "x": 0, "y": -6, "height": 2.5}},
-      {{"tag": "DESIGNATION", "x": 0, "y": -10, "height": 2.5, "invisible": true}}]}}
-   Draw each symbol to the IEC 60617 sheet you are working from; the server has no catalogue
-   to check it against.
-4. block_insert(name, x, y, attributes={{"TAG": "-Q1", "DESIGNATION": "MCB 3P C16"}}) for every
-   device; keep the handles.
-5. entity_create_line(...) / entity_create_polyline(...) for the rails and the rungs, on POWER or
-   CONTROL; read the inserted blocks' positions with entity_get(handle) instead of guessing.
-6. entity_create_text(text, x, y, height=2.5, layer="WIRE_NUMBERS") for wire numbers.
-7. titleblock_apply(title="{circuit_name} - DRAFT", drawing_no=..., size="A3") — the ISO 7200 block.
-8. bom_extract() — the device list, read from each block's DESIGNATION attribute (a block
-   without one is skipped and counted, never guessed).
-9. drawing_critique(focus=None) — drafting checks only (layers, lineweights, text, overlaps).
-10. drawing_finalize(save_path=...).
+1. elec_symbol_list(lang="tr") to find the symbol names, then elec_symbol_insert for anything the
+   placement engine does not put.
+2. elec_place(plan={{"rooms": [...]}}) - or elec_place(read_from_drawing=True) to read the current
+   drawing's rooms.
+3. elec_line_draw(...) for the control, circuit and weak-current runs.
+4. elec_load_schedule(circuits=[...], at=[x, y]) - read each row's `ok` and `notes`.
+5. elec_single_line(spec with the keys panel, supply and circuits, at=[x, y]).
+6. drawing_critique(focus=None), then drawing_finalize(save_path=...).
+
+WHAT IS STILL NOT HERE: an IEC 60617 schematic-symbol library (these are the Turkish plan symbols),
+wire numbering, and an electrical critique. Label the result a DRAFT and keep every symbol a real
+block with a TAG attribute; a licensed electrical engineer must sign the project.
 """
 
 

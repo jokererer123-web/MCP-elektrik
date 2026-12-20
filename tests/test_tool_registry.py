@@ -638,11 +638,15 @@ async def test_tool_group_sizes_are_unchanged():
 
     1.8.1 adds `nest_parts` (the cutting layout on stock sheets) to
     `mechanical` (15 -> 16): 258 tools.
+
+    This fork adds the `elec` pack (SECTION 25B): six electrical tools tagged
+    `elec` file under `electrical` (0 -> 6): 264 tools.
     """
     sizes = {label: len(names) for label, names in (await server._tool_groups()).items()}
     assert sizes == {
         "analysis": 12,
         "architecture": 12,
+        "electrical": 6,
         "batch": 3,
         "blocks": 9,
         "corner_ops": 4,
@@ -670,4 +674,4 @@ async def test_tool_group_sizes_are_unchanged():
         "validation": 1,
         "view": 4,
     }
-    assert sum(sizes.values()) == 258
+    assert sum(sizes.values()) == 264

@@ -3,10 +3,10 @@
   "schema_version": 2,
   "package_version": "1.8.1",
   "totals": {
-    "tools": 258,
+    "tools": 264,
     "resources": 13,
     "prompts": 5,
-    "groups": 28
+    "groups": 29
   },
   "groups": {
     "analysis": 12,
@@ -16,6 +16,7 @@
     "corner_ops": 4,
     "dimensions": 5,
     "drawing": 11,
+    "electrical": 6,
     "engineering": 10,
     "entity_creation": 18,
     "entity_modification": 17,
@@ -2393,6 +2394,164 @@
         "title": "Understand: Verify Requirements",
         "readOnlyHint": false,
         "destructiveHint": false
+      }
+    },
+    {
+      "name": "elec_line_draw",
+      "group": "electrical",
+      "cost": "mutate",
+      "summary": "Draw an electrical line: control, final circuit or extra-low-current, on its own layer.",
+      "acad": [],
+      "synonyms": [
+        "draw an electrical line",
+        "control line from switch to luminaire",
+        "final circuit line",
+        "extra low current line",
+        "weak current line",
+        "elektrik hattı çiz",
+        "kumanda hattı",
+        "devre hattı",
+        "zayıf akım hattı",
+        "hat çek"
+      ],
+      "tags": [
+        "create",
+        "elec"
+      ],
+      "annotations": {
+        "title": "Electrical: Draw Line",
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "elec_load_schedule",
+      "group": "electrical",
+      "cost": "mutate",
+      "summary": "Compute the load schedule (Ib, In, section, Iz, voltage drop) and optionally draw it as a table.",
+      "acad": [],
+      "synonyms": [
+        "compute the load schedule",
+        "cable size and breaker per circuit",
+        "voltage drop check",
+        "yük cetveli",
+        "yük cetveli hesapla",
+        "kablo kesiti hesabı",
+        "sigorta seçimi",
+        "gerilim düşümü",
+        "amper hesabı"
+      ],
+      "tags": [
+        "create",
+        "elec"
+      ],
+      "annotations": {
+        "title": "Electrical: Load Schedule",
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "elec_place",
+      "group": "electrical",
+      "cost": "mutate",
+      "summary": "Place switches, sockets and luminaires on a plan, by room and door, with bathroom zones.",
+      "acad": [],
+      "synonyms": [
+        "electrify a plan",
+        "place switches and sockets by room",
+        "place devices by door swing",
+        "bathroom zone check",
+        "oda bazlı elektrik yerleşimi",
+        "anahtar priz yerleştir",
+        "kapı yanına anahtar",
+        "banyo elektrik zonaları",
+        "elektrik yerleşim planı"
+      ],
+      "tags": [
+        "create",
+        "elec"
+      ],
+      "annotations": {
+        "title": "Electrical: Place Symbols",
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "elec_single_line",
+      "group": "electrical",
+      "cost": "mutate",
+      "summary": "Draw the single-line diagram (board, main breaker, RCD, branches) consistent with the load schedule.",
+      "acad": [],
+      "synonyms": [
+        "draw the single line diagram",
+        "panel diagram",
+        "breaker and rcd layout",
+        "tek hat şeması",
+        "tek hat şeması çiz",
+        "pano şeması",
+        "dağıtım pano şeması",
+        "kaçak akım rölesi şeması"
+      ],
+      "tags": [
+        "create",
+        "elec"
+      ],
+      "annotations": {
+        "title": "Electrical: Single-Line Diagram",
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "elec_symbol_insert",
+      "group": "electrical",
+      "cost": "mutate",
+      "summary": "Insert an electrical symbol as a real block with a TAG attribute.",
+      "acad": [],
+      "synonyms": [
+        "insert an electrical symbol",
+        "place a switch symbol",
+        "place a socket symbol",
+        "draw a luminaire",
+        "tagged electrical block",
+        "elektrik sembolü yerleştir",
+        "anahtar çiz",
+        "priz çiz",
+        "armatür çiz",
+        "buat çiz",
+        "sembol yerleştir"
+      ],
+      "tags": [
+        "create",
+        "elec"
+      ],
+      "annotations": {
+        "title": "Electrical: Insert Symbol"
+      }
+    },
+    {
+      "name": "elec_symbol_list",
+      "group": "electrical",
+      "cost": "read",
+      "summary": "List the electrical symbol catalogue: switches, sockets, luminaires, boards, weak current.",
+      "acad": [],
+      "synonyms": [
+        "electrical symbol catalogue",
+        "list electrical symbols",
+        "switch socket luminaire symbols",
+        "weak current symbols",
+        "elektrik sembolleri",
+        "elektrik sembol kataloğu",
+        "anahtar sembolü",
+        "priz sembolü",
+        "armatür sembolü",
+        "sembol listesi"
+      ],
+      "tags": [
+        "elec",
+        "query"
+      ],
+      "annotations": {
+        "title": "Electrical: Symbol Catalogue",
+        "readOnlyHint": true
       }
     },
     {
@@ -6550,7 +6709,7 @@
   "prompts": [
     {
       "name": "prompt_electrical_schematic",
-      "description": "Generate a prompt for creating an electrical schematic diagram.",
+      "description": "Generate a prompt for the electrical plan and its single-line diagram.",
       "tags": [
         "electrical",
         "template"

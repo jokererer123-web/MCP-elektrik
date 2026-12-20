@@ -165,6 +165,15 @@ PLANT_TOOLS = {
     "cable_takeoff",
 }
 
+ELEC_TOOLS = {
+    "elec_symbol_list",
+    "elec_symbol_insert",
+    "elec_place",
+    "elec_line_draw",
+    "elec_load_schedule",
+    "elec_single_line",
+}
+
 LEAN_UNDERSTAND_ESSENTIALS = {"drawing_understand", "drawing_verify_requirements"}
 
 LEAN_ARCH_ESSENTIALS = {
@@ -191,7 +200,7 @@ LEAN_SETTINGS_ESSENTIALS = {
 }
 
 #: Declaration order - what `tool_packs["available"]` reports.
-ALL_PACKS = ["core", "pid", "settings", "mech", "arch", "plant"]
+ALL_PACKS = ["core", "pid", "settings", "mech", "arch", "elec", "plant"]
 #: `tool_packs["enabled"]` is sorted, which is no longer the same list.
 ALL_PACKS_ENABLED = sorted(ALL_PACKS)
 
@@ -204,22 +213,26 @@ async def _restore(monkeypatch):
 
 
 def test_pack_registry_names_real_tools_and_only_them():
-    assert server.TOOL_PACK_NAMES == ("core", "pid", "settings", "mech", "arch", "plant")
+    assert server.TOOL_PACK_NAMES == ("core", "pid", "settings", "mech", "arch", "elec", "plant")
     assert server.PACK_TOOL_NAMES["pid"] == frozenset(PID_TOOLS)
     assert server.PACK_TOOL_NAMES["mech"] == frozenset(MECH_TOOLS)
     assert server.PACK_TOOL_NAMES["settings"] == frozenset(SETTINGS_TOOLS)
     assert server.PACK_TOOL_NAMES["arch"] == frozenset(ARCH_TOOLS)
     assert server.PACK_TOOL_NAMES["plant"] == frozenset(PLANT_TOOLS)
+    assert server.PACK_TOOL_NAMES["elec"] == frozenset(ELEC_TOOLS)
     assert len(SETTINGS_TOOLS) == 22
     assert len(MECH_TOOLS) == 16  # + mech_part_revise (1.8-19), nest_parts (1.8.1)
     assert len(ARCH_TOOLS) == 12
     assert len(PLANT_TOOLS) == 2
+    assert len(ELEC_TOOLS) == 6
     assert not (server.PACK_TOOL_NAMES["settings"] & server.PACK_TOOL_NAMES["pid"])
     assert not (server.PACK_TOOL_NAMES["mech"] & server.PACK_TOOL_NAMES["pid"])
     assert not (server.PACK_TOOL_NAMES["mech"] & server.PACK_TOOL_NAMES["settings"])
     for pack in ("pid", "settings", "mech"):
         assert not (server.PACK_TOOL_NAMES["arch"] & server.PACK_TOOL_NAMES[pack]), pack
-    for pack in ("pid", "settings", "mech", "arch"):
+    for pack in ("pid", "settings", "mech", "arch", "plant"):
+        assert not (server.PACK_TOOL_NAMES["elec"] & server.PACK_TOOL_NAMES[pack]), pack
+    for pack in ("pid", "settings", "mech", "arch", "elec"):
         assert not (server.PACK_TOOL_NAMES["plant"] & server.PACK_TOOL_NAMES[pack]), pack
     assert not (UNDERSTAND_TOOLS & set().union(*server.PACK_TOOL_NAMES.values())), (
         "SECTION 26 reads any drawing: core, not a vertical pack"
@@ -246,6 +259,7 @@ async def test_core_only_hides_pid_and_settings_but_keeps_styles_and_page_setup(
     assert SETTINGS_TOOLS <= disabled
     assert MECH_TOOLS <= disabled
     assert ARCH_TOOLS <= disabled
+    assert ELEC_TOOLS <= disabled
     assert PLANT_TOOLS <= disabled
     assert not (SHEET_TOOLS & disabled)
     assert not (UNDERSTAND_TOOLS & disabled), "the readers of SECTION 26 are core"
@@ -281,7 +295,7 @@ async def test_all_is_the_default_and_enables_every_pack(monkeypatch):
     monkeypatch.setattr(config.settings, "tool_packs", "all")
     info = await server._apply_tool_profile("full")
     disabled = set(info["disabled_tools"])
-    assert not ((PID_TOOLS | SETTINGS_TOOLS | MECH_TOOLS | ARCH_TOOLS | PLANT_TOOLS) & disabled)
+    assert not ((PID_TOOLS | SETTINGS_TOOLS | MECH_TOOLS | ARCH_TOOLS | ELEC_TOOLS | PLANT_TOOLS) & disabled)
     assert info["tool_packs"]["enabled"] == ALL_PACKS_ENABLED
 
 
@@ -325,6 +339,7 @@ async def test_lean_carries_the_five_settings_essentials_and_nothing_from_the_se
     assert server.LEAN_TOOL_NAMES & ARCH_TOOLS == LEAN_ARCH_ESSENTIALS
     assert server.LEAN_TOOL_NAMES & UNDERSTAND_TOOLS == LEAN_UNDERSTAND_ESSENTIALS
     assert not (PLANT_TOOLS & server.LEAN_TOOL_NAMES)
+    assert not (ELEC_TOOLS & server.LEAN_TOOL_NAMES)
     assert not (SETTINGS_TOOLS & server.LEAN_TOOL_NAMES)
     assert len(server.LEAN_TOOL_NAMES) == 67  # + entity_modify_where (1.8-12)
     monkeypatch.setattr(config.settings, "tool_packs", "core")
@@ -349,9 +364,10 @@ async def test_the_three_track_e_sections_file_under_their_own_groups():
     assert set(groups["mechanical"]) == MECH_TOOLS
     assert set(groups["sheet"]) == SHEET_TOOLS
     assert set(groups["architecture"]) == ARCH_TOOLS
+    assert set(groups["electrical"]) == ELEC_TOOLS
     assert set(groups["understanding"]) == UNDERSTAND_TOOLS
     assert set(groups["plant"]) == PLANT_TOOLS
-    assert len(groups) == 28
+    assert len(groups) == 29
 
 
 @pytest.mark.asyncio
@@ -372,6 +388,7 @@ PACK_TAG = {
     "settings": "environment",
     "mech": "mech",
     "arch": "arch",
+    "elec": "elec",
     "plant": "plant",
 }
 

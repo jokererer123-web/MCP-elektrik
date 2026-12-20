@@ -40,6 +40,7 @@ NO_DOCUMENT_READ = {
     "template_list": "the bundled layer templates",
     "drawing_template_list": "the bundled drawing templates",
     "plot_style_list": "the plot-style catalogue",
+    "elec_symbol_list": "the authored electrical symbol catalogue (pure data, like pid_symbol_list)",
     "pid_symbol_list": "the P&ID catalogue authored in code",
     "pid_tag_parse": "the ISA-5.1 grammar, no drawing",
     "std_part_list": "the standard-part tables",
