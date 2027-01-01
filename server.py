@@ -13844,15 +13844,24 @@ async def elec_symbol_list(
 )
 async def elec_symbol_insert(
     symbol: Annotated[
-        str, Field(description="Catalogue name from elec_symbol_list, e.g. 'switch_single', 'socket_grounded'")
+        str,
+        Field(
+            description="Catalogue name from elec_symbol_list, e.g. 'switch_single', 'socket_grounded'"
+        ),
     ],
     x: Annotated[float, Field(description="Symbol centre X (WCS)")],
     y: Annotated[float, Field(description="Symbol centre Y (WCS)")],
     rotation: Annotated[float, Field(default=0.0, description="Degrees CCW about (x, y)")] = 0.0,
     scale: Annotated[float, Field(default=1.0, gt=0, description="Uniform insert scale")] = 1.0,
-    tag: Annotated[str | None, Field(default=None, description="TAG value; default is the symbol name")] = None,
+    tag: Annotated[
+        str | None, Field(default=None, description="TAG value; default is the symbol name")
+    ] = None,
     config: Annotated[
-        dict | None, Field(default=None, description="Overrides: scale, layer_*, symbol_paper_mm, ...")
+        dict | None,
+        Field(
+            default=None,
+            description="Overrides: units (mm|m), scale, layer_*, symbol_paper_mm, ...",
+        ),
     ] = None,
     ctx: Context = None,
 ) -> dict:
@@ -13860,13 +13869,13 @@ async def elec_symbol_insert(
     from engineering.elec.catalogue import insert_symbol
     from engineering.elec.config import config_from
 
-    cfg = config_from(config)
     await ctx.info(f"elec symbol {symbol} at ({x}, {y})")
     try:
+        cfg = config_from(config)
         return await insert_symbol(
             _backend(ctx), symbol, at=(x, y), rotation=rotation, scale=scale, tag=tag, config=cfg
         )
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
 
@@ -13892,9 +13901,18 @@ async def elec_place(
     ] = None,
     read_from_drawing: Annotated[
         bool,
-        Field(default=False, description="Read the rooms of the current drawing (drawing_understand's engine)"),
+        Field(
+            default=False,
+            description="Read the rooms of the current drawing (drawing_understand's engine)",
+        ),
     ] = False,
-    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, heights, spacing, zones")] = None,
+    config: Annotated[
+        dict | None,
+        Field(
+            default=None,
+            description="Overrides: units (mm|m), scale, heights, spacing, zones",
+        ),
+    ] = None,
     ctx: Context = None,
 ) -> dict:
     """A switch beside every door opposite the swing, a socket beside it, sockets
@@ -13904,11 +13922,15 @@ async def elec_place(
     from engineering.elec.config import config_from
     from engineering.elec.place import place_symbols
 
-    cfg = config_from(config)
-    await ctx.info(f"elec place: {'the current drawing' if plan is None else len(plan.get('rooms') or [])}")
+    await ctx.info(
+        f"elec place: {'the current drawing' if plan is None else len(plan.get('rooms') or [])}"
+    )
     try:
-        return await place_symbols(_backend(ctx), plan, read_from_drawing=read_from_drawing, config=cfg)
-    except ValueError as exc:
+        cfg = config_from(config)
+        return await place_symbols(
+            _backend(ctx), plan, read_from_drawing=read_from_drawing, config=cfg
+        )
+    except (TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
 
@@ -13929,19 +13951,23 @@ async def elec_line_draw(
     route: Annotated[
         str | list, Field(description="auto (orthogonal) | direct | [[x, y], ...] waypoints")
     ] = "auto",
-    label: Annotated[str | None, Field(default=None, description="Circuit id written along the line")] = None,
-    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, layer_*")] = None,
+    label: Annotated[
+        str | None, Field(default=None, description="Circuit id written along the line")
+    ] = None,
+    config: Annotated[
+        dict | None, Field(default=None, description="Overrides: units (mm|m), scale, layer_*")
+    ] = None,
     ctx: Context = None,
 ) -> dict:
     """One LWPOLYLINE on the kind's configured layer, with an ACADMCP_ELEC payload."""
     from engineering.elec.config import config_from
     from engineering.elec.lines import draw_line
 
-    cfg = config_from(config)
     await ctx.info(f"elec line {kind}")
     try:
+        cfg = config_from(config)
         return await draw_line(_backend(ctx), from_, to, kind, route=route, label=label, config=cfg)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
 
@@ -13959,17 +13985,27 @@ async def elec_load_schedule(
         Field(
             description=(
                 "[{id, name, kind: 'lighting'|'socket'|'motor', phase: 'single'|'three', "
-                "power_w, cos_phi, length_m, method: 'B1'|'B2'|'C', ambient_c, "
-                "circuits_in_conduit, min_section_mm2}]"
+                "power_w, cos_phi, length_m, method: 'B1'|'B2'|'C', curve: 'B'|'C'|'D', "
+                "ambient_c, circuits_in_conduit, min_section_mm2}]"
             ),
         ),
     ],
     at: Annotated[
         list[float] | None,
-        Field(default=None, description="Draw the Turkish table with its top-left corner here (WCS)"),
+        Field(
+            default=None, description="Draw the Turkish table with its top-left corner here (WCS)"
+        ),
     ] = None,
-    title: Annotated[str | None, Field(default=None, description="Table title; default 'Yük Cetveli'")] = None,
-    config: Annotated[dict | None, Field(default=None, description="Overrides: voltages, rho, drop limits, minima")] = None,
+    title: Annotated[
+        str | None, Field(default=None, description="Table title; default 'Yük Cetveli'")
+    ] = None,
+    config: Annotated[
+        dict | None,
+        Field(
+            default=None,
+            description="Overrides: units (mm|m), scale, voltages, rho, drop limits, minima",
+        ),
+    ] = None,
     ctx: Context = None,
 ) -> dict:
     """Every circuit's Ib, In, curve, section, Iz and voltage drop, computed from
@@ -13978,15 +14014,15 @@ async def elec_load_schedule(
     from engineering.elec.config import config_from
     from engineering.elec.schedule import draw_schedule_table, load_schedule
 
-    cfg = config_from(config)
     await ctx.info(f"elec load schedule: {len(circuits or [])} circuit(s)")
     try:
+        cfg = config_from(config)
         schedule = load_schedule(circuits, cfg)
         if at is not None:
             schedule["table"] = await draw_schedule_table(
                 _backend(ctx), schedule, at=at, title=title, config=cfg
             )
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
     return schedule
 
@@ -14005,14 +14041,23 @@ async def elec_single_line(
         Field(
             description=(
                 "{panel, board: 'panel_main'|'panel_sub', supply: {phase, power_w, cos_phi, "
-                "length_m, method} or {ib_a, curve, section_mm2}, circuits: [same as "
+                "length_m, method, curve} or {ib_a, curve, section_mm2, phase, method}, "
+                "circuits: [same as "
                 "elec_load_schedule], rcd: {socket_ma}}"
             ),
         ),
     ],
     at: Annotated[list[float], Field(description="The board's centre (WCS)")],
-    title: Annotated[str | None, Field(default=None, description="Reserved; the board name labels it")] = None,
-    config: Annotated[dict | None, Field(default=None, description="Overrides: scale, layers, rcd_socket_ma")] = None,
+    title: Annotated[
+        str | None, Field(default=None, description="Reserved; the board name labels it")
+    ] = None,
+    config: Annotated[
+        dict | None,
+        Field(
+            default=None,
+            description="Overrides: units (mm|m), scale, layers, rcd_socket_ma",
+        ),
+    ] = None,
     ctx: Context = None,
 ) -> dict:
     """The board, the incoming supply, the main breaker, the residual current
@@ -14022,11 +14067,11 @@ async def elec_single_line(
     from engineering.elec.config import config_from
     from engineering.elec.single_line import draw_single_line
 
-    cfg = config_from(config)
     await ctx.info(f"elec single line: {spec.get('panel') if isinstance(spec, dict) else '?'}")
     try:
+        cfg = config_from(config)
         return await draw_single_line(_backend(ctx), spec, at=at, title=title, config=cfg)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
 

@@ -19,7 +19,7 @@ Live through COM on Windows, or headless through ezdxf anywhere — one typed co
 
 </div>
 
-> **v1.8 release snapshot:** 264 tools · 13 resources · 5 prompt templates · 7686 collected tests.
+> **v1.8 release snapshot:** 264 tools · 13 resources · 5 prompt templates · 7705 collected tests.
 > 258 is the upstream **registered** count; the `elec` pack added in this fork brings it to 264.
 > Since 1.8.0 a default install lists six over `tools/list`
 > (`DISCOVERY_MODE=search`: `search_tools`, `describe_tool`, `call_tool` and the three
@@ -138,6 +138,25 @@ Hakkında Yönetmelik madde 74-75 ile TS EN 54 serisi.
   kontrol edilmiyor.
 - Kısa devre akımı, ark-ışın ve enerji kalitesi hesapları kapsam dışı.
 - Topraklama direnci ve potansiyel dengeleme hesabı yapılmıyor.
+
+**Birim ve örnek proje.** `scale`, kağıt milimetre başına çizim birimidir; `units` ise yerleşim
+override'larının birimini bildirir. Dataclass'ın `_mm` alanları her zaman milimetre saklar.
+Metre modelinde şu yapılandırma kullanılır:
+
+```json
+{"units": "m", "scale": 0.05, "switch_height_mm": 1.10, "socket_height_mm": 0.30}
+```
+
+Burada `switch_height_mm=1.10`, `config_from` içinde 1100 mm'ye normalize edilir ve yerleşim
+1.10 çizim birimi olarak kullanılır. Varsayılan milimetre modeli için `units="mm", scale=50`
+geçerlidir. Banyo oda türü açıkça `kind="bathroom"` olarak verilebilir; `bath` geometrisi yoksa
+cihazlar `bathroom_zone_geometry_missing` nedeniyle atlanır. Duvarın uzantısında kalan kapı
+anahtar/priz adayları da çizilmez.
+
+Kaynak kontrolünden çalışan **[10 × 8 m daire örnek projesi](projeler/daire-10x8-elektrik/README.md)**;
+`uret.py` ile DXF, elektrik-only DXF, AutoLISP (`ELEKCIZ`) ve PNG üretir. Bu örnek yalnızca kaynak
+checkout'unda bulunur; wheel'e dahil değildir. Gerçek AutoCAD'de çalıştırılmadığı için lisanslı
+elektrik mühendisi onayı olmadan uygulama projesi olarak kullanılmamalıdır.
 
 > **Son kontrol:** Bu paket bir hazırlık aracıdır. Resmi projede imza yetkisi olan elektrik
 > mühendisinin son kontrolü şarttır; çizimleri `DRAFT` olarak etiketleyin.
@@ -446,15 +465,15 @@ A `.dwt` template is the same case (`dwt_write`): a `.dwt` is a DWG container, s
 
 **Drafting symbols, not IEC 60617 schematics.** The 22 symbols are the ones a Turkish application plan uses — tek/çift kutuplu anahtar, komütatör, çapraz anahtar, topraklı/trifaze/UPS priz, armatür, buat, pano and the weak-current marks. There is no IEC 60617 symbol library, no wire numbering and no electrical critique; `drawing_critique` checks drafting discipline only. A circuit this pack draws still has to be reviewed by an engineer.
 
-**The configuration is one file, and it is the office's to change.** `engineering/elec/config.py` holds every layer name, every height, every minimum section and the RCD threshold. Nothing else in the package hardcodes a layer name. The `elec` layer colours are a repository convention: the standards fix names, not colours.
+**The configuration is one file, and it is the office's to change.** `engineering/elec/config.py` holds every layer name, every height, every minimum section and the RCD threshold. Nothing else in the package hardcodes a layer name. `units="mm"` (the default) and `units="m"` describe the drawing geometry; placement overrides use that unit while the stored `_mm` fields remain millimetres, and `scale` remains drawing units per paper millimetre. The `elec` layer colours are a repository convention: the standards fix names, not colours.
 
-**Ampacity is one cited table, not the truth.** The sections come from a published PVC-copper table (30 °C, methods B1/B2/C) and are split by loaded-conductor count. Another table, another insulation or another installation method can differ; the source and the method are printed in every schedule. Method B2 has no cited single-phase column and is refused by name. Temperature and grouping factors are the two published values only.
+**Ampacity is one cited table, not the truth.** The sections come from a published PVC-copper table (30 °C, methods B1/B2/C) and are split by loaded-conductor count. Another table, another insulation or another installation method can differ; the source and the method are printed in every schedule. Several registry links are secondary summaries rather than the licensed TS text; verify them against the applicable standard. Method B2 has no cited single-phase column and is refused by name. Temperature and grouping factors are the two published values only. Motor circuits have an explicit conservative minimum in `config.py`, not an implied lighting minimum.
 
 **The voltage-drop check is the last word on section, not the first.** `compute_circuit` picks the smallest section that carries the corrected current *and* keeps the drop inside its limit; when none does, it reports the largest candidate with its real drop and `ok=False` instead of silently rounding up.
 
-**Placement is rule-based on measured geometry, and it says what it skipped.** `elec_place` reads the plan's rooms and doors, puts the switch opposite the swing with a socket beside it, spaces sockets along the walls and centres a luminaire in each room. Anything it will not place — a socket inside a bathroom exclusion zone, for instance — comes back in `omitted` with a reason and a distance, never silently dropped. It does not yet check detector coverage or the fire-alarm call point's access distance.
+**Placement is rule-based on measured geometry, and it says what it skipped.** `elec_place` reads the plan's rooms and doors, puts the switch opposite the swing with a socket beside it, spaces sockets along the walls and centres a luminaire in each room. An explicit `kind="bathroom"` is honored; without `bath` geometry the room's devices are omitted with `bathroom_zone_geometry_missing`. Door candidates beyond the finite wall are omitted too. Anything it will not place — a socket inside a bathroom exclusion zone, for instance — comes back in `omitted` with a reason and a distance, never silently dropped. It does not yet check detector coverage or the fire-alarm call point's access distance.
 
-**The single-line diagram cannot disagree with the schedule.** Both read the same `compute_circuit` rows, so the board's breakers and the table's rows are one computation, not two that might drift.
+**The single-line diagram cannot disagree with the schedule.** Both read the same `compute_circuit` rows, so the board's breakers and the table's rows are one computation, not two that might drift. A directly supplied `ib_a` row is also checked for positive finite values, a cited conductor section, `Ib <= In <= Iz`, `I2 <= 1.45 Iz` and voltage drop; `consistent`/`design_ok` are false when those checks fail.
 
 </details>
 

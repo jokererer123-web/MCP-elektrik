@@ -9,7 +9,7 @@ without this package still sees the kind, the id and the endpoints.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from engineering.validation import SpecError
 

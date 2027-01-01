@@ -59,6 +59,7 @@ class BlockContract(ABC):
         base_y: float = 0.0,
         overwrite: bool = False,
         create_layers: bool = False,
+        description: str | None = None,
     ) -> dict:
         """Create (or with ``overwrite`` replace the contents of) a block
         definition from typed primitive specs and ATTDEF specs — see
@@ -70,7 +71,8 @@ class BlockContract(ABC):
         ``overwrite`` (``ValueError``), and a primitive ``layer`` that does not
         exist in the drawing (``ValueError`` listing the missing names) unless
         ``create_layers`` is true, in which case the missing layers are created
-        with the engine's defaults and listed in ``layers_created``. Returns
-        ``{ok, name, entity_count, attdef_count, replaced, layers_created,
+        with the engine's defaults and listed in ``layers_created``. An optional
+        ``description`` is stored as block metadata; ``None`` leaves it unchanged.
+        Returns ``{ok, name, entity_count, attdef_count, replaced, layers_created,
         backend}``."""
         ...

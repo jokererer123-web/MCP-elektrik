@@ -18,9 +18,6 @@ import server
 from engineering.environment.ucs import is_world_axes, resolve_ucs_axes
 from engineering.environment.views import resolve_view_args
 
-pytestmark = pytest.mark.asyncio
-
-
 # ── pure helpers ────────────────────────────────────────────────────────────
 
 
@@ -66,6 +63,7 @@ def test_world_is_decided_by_the_frame_not_the_name():
 # ── headless: named views ───────────────────────────────────────────────────
 
 
+@pytest.mark.asyncio
 async def test_view_defaults_to_the_drawing_extents(backend):
     await backend.entity_create_line(0, 0, 100, 50)
     result = await backend.view_named_save("OVERALL")
@@ -79,6 +77,7 @@ async def test_view_defaults_to_the_drawing_extents(backend):
     assert tuple(view.dxf.center)[:2] == (50.0, 25.0)
 
 
+@pytest.mark.asyncio
 async def test_view_on_an_empty_drawing_needs_an_explicit_window(backend):
     with pytest.raises(ValueError, match="no extents"):
         await backend.view_named_save("EMPTY")
@@ -88,6 +87,7 @@ async def test_view_on_an_empty_drawing_needs_an_explicit_window(backend):
     assert result["width"] == pytest.approx(13.4)
 
 
+@pytest.mark.asyncio
 async def test_view_replace_restore_and_list(backend):
     await backend.view_named_save("V", center=[1, 2], height=10, width=15)
     again = await backend.view_named_save("v", center=[5, 5], height=20)
@@ -118,6 +118,7 @@ async def test_view_replace_restore_and_list(backend):
     assert "BAD" not in backend._doc.views
 
 
+@pytest.mark.asyncio
 async def test_view_restore_keeps_the_vport_aspect_and_fits_the_window(backend):
     """Measured (AutoCAD 2026, display aspect 2.013): the *Active VPORT's
     aspect ratio is reconciled against the real display by the viewport's
@@ -140,6 +141,7 @@ async def test_view_restore_keeps_the_vport_aspect_and_fits_the_window(backend):
     assert wide["vport_height"] == pytest.approx(100.0 / 2.0125) and wide["height"] == 20.0
 
 
+@pytest.mark.asyncio
 async def test_view_is_written_as_a_plan_view_on_disk(backend, tmp_path):
     """ezdxf's VIEW default is ``direction=(1, 1, 1)`` — an isometric view. The
     tool stores the plan window of ``center``/``height``, so the entry must
@@ -162,6 +164,7 @@ async def test_view_is_written_as_a_plan_view_on_disk(backend, tmp_path):
     assert tuple(reopened.dxf.center)[:2] == (50.0, 25.0)
 
 
+@pytest.mark.asyncio
 async def test_view_restore_carries_the_orientation_into_the_vport(backend):
     """A foreign drawing's VIEW may be oblique or twisted; restoring it must
     not silently flatten it to a plan view of the same center."""
@@ -194,6 +197,7 @@ async def test_view_restore_carries_the_orientation_into_the_vport(backend):
 # ── headless: UCS ───────────────────────────────────────────────────────────
 
 
+@pytest.mark.asyncio
 async def test_ucs_set_stores_the_entry_and_makes_it_current(backend):
     result = await backend.ucs_set("FRONT", [10, 10, 0], [0, 1, 0], [-1, 0, 0])
     assert result == {
@@ -220,12 +224,14 @@ async def test_ucs_set_stores_the_entry_and_makes_it_current(backend):
     assert rows[1]["name"] == "FRONT" and rows[1]["current"] is True
 
 
+@pytest.mark.asyncio
 async def test_ucs_non_orthogonal_is_refused_before_any_write(backend):
     with pytest.raises(ValueError, match="measured 60"):
         await backend.ucs_set("SKEW", [0, 0, 0], [1, 0, 0], [0.5, 0.8660254, 0])
     assert "SKEW" not in backend._doc.ucs and backend._doc.header["$UCSNAME"] == ""
 
 
+@pytest.mark.asyncio
 async def test_ucs_restore_world_and_named(backend):
     await backend.ucs_set("FRONT", [10, 10, 0], [0, 1, 0], [-1, 0, 0])
     world = await backend.ucs_restore("world")
@@ -240,6 +246,7 @@ async def test_ucs_restore_world_and_named(backend):
         await backend.ucs_set("world", [0, 0, 0], [1, 0, 0], [0, 1, 0])
 
 
+@pytest.mark.asyncio
 async def test_ucs_replace_keeps_one_entry(backend):
     await backend.ucs_set("A", [0, 0, 0], [1, 0, 0], [0, 1, 0])
     again = await backend.ucs_set("a", [1, 1, 0], [1, 0, 0], [0, 1, 0])
@@ -247,6 +254,7 @@ async def test_ucs_replace_keeps_one_entry(backend):
     assert len(list(backend._doc.ucs)) == 1
 
 
+@pytest.mark.asyncio
 async def test_ucs_list_does_not_call_an_unnamed_ucs_world(backend):
     """``UCS Origin`` / ``UCS 3P`` without saving — the common kind — leaves
     ``$UCSNAME`` empty exactly like WCS does (AutoCAD 2026 writes
@@ -275,6 +283,7 @@ async def test_ucs_list_does_not_call_an_unnamed_ucs_world(backend):
     assert rows[0]["current"] is True and rows[1]["current"] is False
 
 
+@pytest.mark.asyncio
 async def test_ucs_list_a_stale_name_falls_back_to_the_frame(backend):
     """``$UCSNAME`` naming an entry the table no longer holds is not a
     current row; the frame decides between world and unnamed."""
@@ -288,6 +297,7 @@ async def test_ucs_list_a_stale_name_falls_back_to_the_frame(backend):
     assert rows[1]["origin"] == [0.0, 20.0, 0.0]
 
 
+@pytest.mark.asyncio
 async def test_ucs_list_tool_reports_an_unnamed_ucs_over_the_wire(monkeypatch, tmp_path):
     """The exact file AutoCAD writes after ``_.UCS _O 0,20,0`` without saving:
     ``$UCSNAME=''`` and ``$UCSORG=(0,20,0)``. The tool used to answer
@@ -474,6 +484,7 @@ def com_backend(monkeypatch):
     return backend, document, variables
 
 
+@pytest.mark.asyncio
 async def test_com_view_save_defaults_to_viewctr_viewsize_not_the_viewport_object(com_backend):
     """Measured (AutoCAD 2026): after ``_.ZOOM _C 5,6 20`` VIEWCTR is (5, 6)
     and VIEWSIZE 20 while ``doc.ActiveViewport`` still answers the initial
@@ -496,6 +507,7 @@ async def test_com_view_save_defaults_to_viewctr_viewsize_not_the_viewport_objec
     assert document.viewport_sets == 0
 
 
+@pytest.mark.asyncio
 async def test_com_view_restore_zooms_the_window_like_view_r(com_backend):
     """Measured (AutoCAD 2026, display aspect 2.013): writing Center/Height/
     Width into the AcadViewport lands a 30x20 view at (5, 6) on VIEWCTR
@@ -530,6 +542,7 @@ async def test_com_view_restore_zooms_the_window_like_view_r(com_backend):
     ]
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_add_uses_points_on_the_axes_not_vectors(com_backend):
     backend, document, variables = com_backend
     result = await backend.ucs_set("FRONT", [10, 10, 0], [0, 5, 0], [-1, 0, 0])
@@ -550,6 +563,7 @@ async def test_com_ucs_add_uses_points_on_the_axes_not_vectors(com_backend):
     }
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_list_reads_worlducs_not_the_empty_name(com_backend):
     """Verified live on AutoCAD 2026: after ``_.UCS _O 10,10,0`` (unnamed),
     ``UCSNAME=""`` and ``WORLDUCS=0`` — the same empty name WCS has."""
@@ -577,6 +591,7 @@ async def test_com_ucs_list_reads_worlducs_not_the_empty_name(com_backend):
     assert [(r["name"], r["current"]) for r in rows] == [("world", True), ("FRONT", False)]
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_restore_world_sends_the_ucs_command_when_idle(com_backend):
     backend, document, variables = com_backend
     result = await backend.ucs_restore("world")
@@ -587,6 +602,7 @@ async def test_com_ucs_restore_world_sends_the_ucs_command_when_idle(com_backend
     assert len(document.commands) == 1
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_restore_world_refuses_when_cmdactive_cannot_be_read(com_backend):
     """The guard once swallowed a failed read as "idle" — with the read on the
     wrong object (``app.GetVariable``) it failed on every call, so `_.UCS _W`
@@ -598,6 +614,7 @@ async def test_com_ucs_restore_world_refuses_when_cmdactive_cannot_be_read(com_b
     assert document.commands == []
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_reads_sysvars_from_the_document_never_the_application(com_backend):
     """Live, ``AutoCAD.Application.GetVariable`` raises AttributeError: the
     member is on AcadDocument. The fixture's app has none, so every UCS path
@@ -611,6 +628,7 @@ async def test_com_ucs_reads_sysvars_from_the_document_never_the_application(com
     assert (await backend.ucs_restore("world"))["current"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_ucs_refuses_before_activex(com_backend):
     backend, document, _ = com_backend
     with pytest.raises(ValueError, match="measured"):

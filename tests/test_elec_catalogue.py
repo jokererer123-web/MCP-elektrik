@@ -11,7 +11,7 @@ import pytest
 
 from backends.block_specs import validate_attdef_specs, validate_entity_specs
 from engineering.elec.catalogue import insert_symbol
-from engineering.elec.config import DEFAULT_CONFIG, ElecConfig, config_from
+from engineering.elec.config import DEFAULT_CONFIG, config_from
 from engineering.elec.layers import role_layer
 from engineering.elec.symbols import (
     BASE_MM,

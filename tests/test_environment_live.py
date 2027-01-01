@@ -34,9 +34,6 @@ from engineering.environment.preferences import (
     validate_preference,
 )
 
-pytestmark = pytest.mark.asyncio
-
-
 # ── the whitelist, pure ─────────────────────────────────────────────────────
 
 
@@ -122,6 +119,7 @@ def test_describe_preferences_covers_every_key():
         ("system_prompt_message", ("hi",), "interactive_prompt"),
     ],
 )
+@pytest.mark.asyncio
 async def test_headless_refuses_with_the_declared_key(backend, method, args, key):
     assert is_capability_default(EzdxfBackend, method)
     with pytest.raises(UnsupportedCapabilityError) as excinfo:
@@ -132,6 +130,7 @@ async def test_headless_refuses_with_the_declared_key(backend, method, args, key
     assert feature.supported is False and feature.reason
 
 
+@pytest.mark.asyncio
 async def test_refusal_reaches_the_client_with_the_key(monkeypatch):
     monkeypatch.setenv("AUTOCAD_MCP_BACKEND", "ezdxf")
     async with Client(server.mcp) as client:
@@ -296,6 +295,7 @@ def com_backend(monkeypatch):
     return backend, app, document
 
 
+@pytest.mark.asyncio
 async def test_com_no_longer_inherits_the_defaults():
     pytest.importorskip("win32com.client", reason="pywin32 not installed")
     from backends.com_backend import ComBackend
@@ -311,6 +311,7 @@ async def test_com_no_longer_inherits_the_defaults():
         assert not is_capability_default(ComBackend, method), method
 
 
+@pytest.mark.asyncio
 async def test_com_pick_point_returns_the_operator_point(com_backend):
     backend, app, document = com_backend
     import pythoncom
@@ -322,6 +323,7 @@ async def test_com_pick_point_returns_the_operator_point(com_backend):
     assert call[1][1] == "\nPick the base point"
 
 
+@pytest.mark.asyncio
 async def test_com_pick_point_cancel_is_an_answer_not_an_error(com_backend):
     backend, app, document = com_backend
     document.Utility.raise_on_pick = _com_error("User input is a keyword")
@@ -329,6 +331,7 @@ async def test_com_pick_point_cancel_is_an_answer_not_an_error(com_backend):
     assert result == {"cancelled": True, "reason": "User input is a keyword", "backend": "com"}
 
 
+@pytest.mark.asyncio
 async def test_com_pick_point_other_com_errors_still_raise(com_backend):
     backend, app, document = com_backend
     pywintypes = pytest.importorskip("pywintypes")
@@ -339,6 +342,7 @@ async def test_com_pick_point_other_com_errors_still_raise(com_backend):
         await backend.user_pick_point("Pick")
 
 
+@pytest.mark.asyncio
 async def test_com_pick_point_timeout_reports_timed_out(com_backend, monkeypatch):
     backend, app, document = com_backend
     monkeypatch.setattr(config.settings, "com_call_timeout", 7.0)
@@ -356,6 +360,7 @@ async def test_com_pick_point_timeout_reports_timed_out(com_backend, monkeypatch
     assert result["timed_out"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_prompt_validation_happens_before_activex(com_backend):
     backend, app, document = com_backend
     with pytest.raises(ValueError, match="prompt must not be empty"):
@@ -365,6 +370,7 @@ async def test_com_prompt_validation_happens_before_activex(com_backend):
     assert document.Utility.calls == [] and document.SelectionSets.sets == []
 
 
+@pytest.mark.asyncio
 async def test_com_select_single_uses_getentity(com_backend):
     backend, app, document = com_backend
     result = await backend.user_select("Pick the flange")
@@ -383,6 +389,7 @@ async def test_com_select_single_uses_getentity(com_backend):
     assert (await backend.user_select("Pick"))["cancelled"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_select_single_reports_the_pick_in_wcs_under_a_ucs(com_backend):
     """MEASURED (AutoCAD 2026): GetEntity's PickedPoint is in the current UCS.
 
@@ -411,6 +418,7 @@ async def test_com_select_single_reports_the_pick_in_wcs_under_a_ucs(com_backend
     assert not any(name == "TranslateCoordinates" for name, _ in utility.calls[-1:])
 
 
+@pytest.mark.asyncio
 async def test_com_select_multiple_uses_a_selection_set_and_deletes_it(com_backend):
     backend, app, document = com_backend
     result = await backend.user_select("Select the pipes", mode="multiple")
@@ -426,6 +434,7 @@ async def test_com_select_multiple_uses_a_selection_set_and_deletes_it(com_backe
     assert ss.Name.startswith("_PICK_") and ss.calls == ["SelectOnScreen", "Delete"]
 
 
+@pytest.mark.asyncio
 async def test_com_prompt_message_writes_to_the_command_line(com_backend):
     backend, app, document = com_backend
     result = await backend.system_prompt_message("Drawing saved by the assistant")
@@ -433,6 +442,7 @@ async def test_com_prompt_message_writes_to_the_command_line(com_backend):
     assert document.Utility.calls == [("Prompt", ("\nDrawing saved by the assistant\n",))]
 
 
+@pytest.mark.asyncio
 async def test_com_preferences_get_reads_the_whitelist(com_backend):
     backend, app, document = com_backend
     result = await backend.preferences_get()
@@ -447,6 +457,7 @@ async def test_com_preferences_get_reads_the_whitelist(com_backend):
         await backend.preferences_get(["Display.Theme"])
 
 
+@pytest.mark.asyncio
 async def test_com_preferences_set_reports_old_and_new(com_backend):
     backend, app, document = com_backend
     result = await backend.preferences_set("OpenSave.AutoSaveInterval", 15)
@@ -466,6 +477,7 @@ async def test_com_preferences_set_reports_old_and_new(com_backend):
     assert app.Preferences.OpenSave.SaveAsType == 60
 
 
+@pytest.mark.asyncio
 async def test_com_preferences_set_refuses_before_any_write(com_backend):
     backend, app, document = com_backend
     with pytest.raises(ValueError, match="read-only"):
@@ -478,6 +490,7 @@ async def test_com_preferences_set_refuses_before_any_write(com_backend):
     assert app.Preferences.Display.CursorSize == 5
 
 
+@pytest.mark.asyncio
 async def test_com_launch_attaches_first_and_dispatches_otherwise(com_backend, monkeypatch):
     backend, app, document = com_backend
     from backends import com_backend as module
@@ -517,6 +530,7 @@ async def test_com_launch_attaches_first_and_dispatches_otherwise(com_backend, m
     assert len(calls) == 2, "an app already cached is attached, not re-dispatched"
 
 
+@pytest.mark.asyncio
 async def test_com_launch_opens_a_validated_path(com_backend, monkeypatch, tmp_path):
     backend, app, document = com_backend
     from backends import com_backend as module

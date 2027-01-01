@@ -18,8 +18,6 @@ from engineering.standards.templates import (
     template_rows,
 )
 
-pytestmark = pytest.mark.asyncio
-
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ("iso_a3_mech", "iso_a1_arch", "iso_a3_pid", "ansi_b_mech", "ansi_d_arch")
 
@@ -102,6 +100,7 @@ def test_resolve_template_bundled_path_and_unknown(tmp_path):
 # ── the build ───────────────────────────────────────────────────────────────
 
 
+@pytest.mark.asyncio
 async def test_build_is_deterministic_run_to_run(tmp_path):
     build = _build_module()
     first = await build.build_all(tmp_path / "one")
@@ -116,6 +115,7 @@ async def test_build_is_deterministic_run_to_run(tmp_path):
     assert second  # the second build is only there to be compared with the first
 
 
+@pytest.mark.asyncio
 async def test_committed_templates_match_a_fresh_build(tmp_path):
     """The spec's reproducibility claim — the same comparison the script's --check runs."""
     build = _build_module()
@@ -129,6 +129,7 @@ async def test_committed_templates_match_a_fresh_build(tmp_path):
 # ── drawing_new(template=) ──────────────────────────────────────────────────
 
 
+@pytest.mark.asyncio
 async def test_drawing_new_from_a_bundled_template(backend):
     result = await server.drawing_new(template="iso_a3_mech", ctx=_Ctx(backend))
     assert result["ok"] is True
@@ -149,6 +150,7 @@ async def test_drawing_new_from_a_bundled_template(backend):
         assert await backend.system_get_variable("DIMSTYLE") == "ISO-25"
 
 
+@pytest.mark.asyncio
 async def test_drawing_new_from_the_pid_and_ansi_templates(backend):
     await server.drawing_new(template="iso_a3_pid", ctx=_Ctx(backend))
     assert "PROCESS-PIPING-MAIN" in {layer.name for layer in await backend.layer_list()}
@@ -173,6 +175,7 @@ async def _effective_dimvars(backend) -> dict:
     return {name: override.get(name) for name in _PLACEMENT + ("dimtxt", "dimasz")}
 
 
+@pytest.mark.asyncio
 async def test_templates_dimension_with_their_own_preset_headlessly(backend):
     """The build's fallback lands on the ``Standard`` dimstyle, not only the header.
 
@@ -206,6 +209,7 @@ async def test_templates_dimension_with_their_own_preset_headlessly(backend):
     assert (iso["dimtxt"], iso["dimasz"]) == (2.5, 2.5)
 
 
+@pytest.mark.asyncio
 async def test_drawing_new_unknown_template_is_refused_with_the_names(backend):
     await backend.entity_create_line(0, 0, 1, 1)
     before = (await backend.drawing_info()).entity_count
@@ -214,11 +218,13 @@ async def test_drawing_new_unknown_template_is_refused_with_the_names(backend):
     assert (await backend.drawing_info()).entity_count == before, "the refusal replaced nothing"
 
 
+@pytest.mark.asyncio
 async def test_drawing_new_missing_template_path_is_refused(backend, tmp_path):
     with pytest.raises(ToolError, match="not found"):
         await server.drawing_new(template=str(tmp_path / "gone.dxf"), ctx=_Ctx(backend))
 
 
+@pytest.mark.asyncio
 async def test_drawing_new_from_an_explicit_dxf_path_reports_source_path(backend, tmp_path):
     await backend.layer_create("MINE", color=3)
     saved = tmp_path / "mine.dxf"
@@ -229,6 +235,7 @@ async def test_drawing_new_from_an_explicit_dxf_path_reports_source_path(backend
     assert "MINE" in {layer.name for layer in await backend.layer_list()}
 
 
+@pytest.mark.asyncio
 async def test_drawing_template_list_tool(backend):
     result = await server.drawing_template_list(ctx=_Ctx(backend))
     assert result["ok"] and result["count"] == 5
@@ -304,6 +311,7 @@ def com_new(monkeypatch, tmp_path):
     return backend, documents
 
 
+@pytest.mark.asyncio
 async def test_com_drawing_new_converts_a_dxf_into_a_real_dwt_once(com_new, tmp_path):
     backend, documents = com_new
     dxf = TEMPLATES_DIR / "iso_a3_pid.dxf"
@@ -326,6 +334,7 @@ async def test_com_drawing_new_converts_a_dxf_into_a_real_dwt_once(com_new, tmp_
     assert documents.calls == [("Add", str(dwt))], "the second call reuses the cached .dwt"
 
 
+@pytest.mark.asyncio
 async def test_com_drawing_new_hands_a_dwt_straight_to_add_and_refuses_a_missing_file(
     com_new, tmp_path
 ):
@@ -342,6 +351,7 @@ async def test_com_drawing_new_hands_a_dwt_straight_to_add_and_refuses_a_missing
     assert documents.calls == [], "Documents.Add(<missing>) would silently create the default"
 
 
+@pytest.mark.asyncio
 async def test_com_drawing_new_falls_back_to_an_older_template_format(com_new, monkeypatch):
     backend, documents = com_new
     accepted = []
@@ -359,6 +369,7 @@ async def test_com_drawing_new_falls_back_to_an_older_template_format(com_new, m
     assert documents.open_docs == []
 
 
+@pytest.mark.asyncio
 async def test_com_drawing_new_tool_reports_the_converted_dwt(com_new):
     backend, documents = com_new
     result = await server.drawing_new(template="iso_a3_pid", bootstrap=False, ctx=_Ctx(backend))
@@ -378,6 +389,7 @@ async def test_com_drawing_new_tool_reports_the_converted_dwt(com_new):
 # ── drawing_template_save ───────────────────────────────────────────────────
 
 
+@pytest.mark.asyncio
 async def test_template_save_dxf_headless_round_trips(backend, tmp_path):
     await backend.layer_create("MINE", color=3)
     out = tmp_path / "mine_template.dxf"
@@ -399,6 +411,7 @@ async def test_template_save_dxf_headless_round_trips(backend, tmp_path):
     assert "MINE" in {layer.name for layer in await backend.layer_list()}
 
 
+@pytest.mark.asyncio
 async def test_template_save_dwt_headless_is_refused_with_the_capability(backend, tmp_path):
     out = tmp_path / "mine.dwt"
     with pytest.raises(UnsupportedCapabilityError) as excinfo:
@@ -409,11 +422,13 @@ async def test_template_save_dwt_headless_is_refused_with_the_capability(backend
     assert not out.exists()
 
 
+@pytest.mark.asyncio
 async def test_template_save_refuses_other_suffixes(backend, tmp_path):
     with pytest.raises(ValueError, match=r"\.dxf"):
         await backend.drawing_template_save(str(tmp_path / "mine.txt"))
 
 
+@pytest.mark.asyncio
 async def test_template_save_tool_validates_the_path(backend, tmp_path):
     with pytest.raises(ToolError):
         await server.drawing_template_save("../../outside.dxf", ctx=_Ctx(backend))
@@ -448,6 +463,7 @@ def com_backend(monkeypatch):
     return backend, document
 
 
+@pytest.mark.asyncio
 async def test_com_template_save_dwt_uses_ac2018_template(com_backend, tmp_path):
     backend, document = com_backend
     out = str(tmp_path / "mine.dwt")
@@ -465,6 +481,7 @@ async def test_com_template_save_dwt_uses_ac2018_template(com_backend, tmp_path)
     }
 
 
+@pytest.mark.asyncio
 async def test_com_template_save_dxf_uses_the_dxf_code(com_backend, tmp_path):
     backend, document = com_backend
     out = str(tmp_path / "mine.dxf")
@@ -473,6 +490,7 @@ async def test_com_template_save_dxf_uses_the_dxf_code(com_backend, tmp_path):
     assert result["format"] == "dxf" and result["description_written"] is False
 
 
+@pytest.mark.asyncio
 async def test_com_save_as_dwt_no_longer_writes_an_r13_dxf(com_backend, tmp_path):
     """drawing_save_as mapped 'dwt' to 5, which is AcSaveAsType.acR13_dxf."""
     backend, document = com_backend
@@ -481,6 +499,7 @@ async def test_com_save_as_dwt_no_longer_writes_an_r13_dxf(com_backend, tmp_path
     assert document.calls == [("SaveAs", out, 66)]
 
 
+@pytest.mark.asyncio
 async def test_com_template_save_refuses_other_suffixes_before_saving(com_backend, tmp_path):
     backend, document = com_backend
     with pytest.raises(ValueError, match=r"\.dwt"):

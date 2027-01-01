@@ -57,6 +57,12 @@ def _marked_sync_tests(tree: ast.Module) -> list[str]:
 
 def test_the_modules_exist():
     assert len(MODULES) >= 10, [m.name for m in MODULES]
+    # Scan every test module without parametrizing one test per file: the
+    # policy is global, but the suite's collected-test count must not grow just
+    # because another module was added.
+    for module in sorted(TESTS.glob("test_*.py")):
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        assert _marked_sync_tests(tree) == [], module.name
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda m: m.name)

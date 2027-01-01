@@ -14,8 +14,22 @@
 | `uret.py` | Dosyaları reponun `elec` araçlarıyla yeniden üretir |
 
 AutoCAD'de: `APPLOAD` ile `elektrik_ciz.lsp` dosyasını yükleyin, `ELEKCIZ` yazın.
-Çizim birimi metre, planın sol alt dış köşesi 0,0 olmalı. Komut mevcut katmanlara
-dokunmaz; tek `U` ile geri alınır. **Henüz gerçek AutoCAD'de denenmedi.**
+Çizim birimi metre, planın sol alt dış köşesi 0,0 olmalı. Komut mevcut katmanların
+varlığını tekrar çalışma engeli yapmaz; projenin `ELEKCIZ_10X8_` önekli blokları ve ayrı
+`ELEKCIZ_10X8_MARKER` işaretçisi ikinci çalışmayı engeller. Aynı sembolleri kullanan başka
+projelerle isim çarpışmaz. Hedef çizimdeki genel `ELEC_*` blokları yeniden kullanılmaz.
+Tek `U` ile geri alınır. **Henüz gerçek AutoCAD'de denenmedi.**
+
+Yeniden üretmek için repo kökünde:
+
+```bash
+python projeler/daire-10x8-elektrik/uret.py
+```
+
+`uret.py`, metre çizim için `units="m"` ve `scale=0.05` kullanır; `_mm` config
+alanları içinde milimetre olarak saklanır. Elektrik-only çıktı referans planın
+nesnelerini ve artık kullanılmayan katman kayıtlarını temizler. AutoLISP Unicode
+metinleri, AutoLISP'in çift ters bölü escape kuralıyla yazılır.
 
 ## Elemanlar (29 sembol)
 

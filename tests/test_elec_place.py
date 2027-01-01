@@ -50,9 +50,7 @@ def test_wall_sockets_are_spaced_along_each_wall():
 
 @pytest.mark.asyncio
 async def test_a_room_gets_a_luminaire_a_door_switch_and_wall_sockets(backend):
-    plan = _square_plan(
-        doors=[{"at": [2000.0, 0.0], "swing_deg": 90.0, "width": 900.0}]
-    )
+    plan = _square_plan(doors=[{"at": [2000.0, 0.0], "swing_deg": 90.0, "width": 900.0}])
     result = await place_symbols(backend, plan)
     assert result["ok"] is True
     assert result["counts"]["rooms"] == 1
@@ -87,15 +85,11 @@ async def test_a_room_gets_a_luminaire_a_door_switch_and_wall_sockets(backend):
 
 @pytest.mark.asyncio
 async def test_a_door_opening_the_other_way_puts_the_switch_on_the_other_side(backend):
-    plan = _square_plan(
-        doors=[{"at": [2000.0, 0.0], "swing_deg": 45.0, "width": 900.0}]
-    )
+    plan = _square_plan(doors=[{"at": [2000.0, 0.0], "swing_deg": 45.0, "width": 900.0}])
     result = await place_symbols(backend, plan)
     switch = next(r for r in result["placed"] if r["rule"] == "door_switch")
     assert switch["at"] == [1800.0, 0.0]
-    plan2 = _square_plan(
-        doors=[{"at": [2000.0, 0.0], "swing_deg": 135.0, "width": 900.0}]
-    )
+    plan2 = _square_plan(doors=[{"at": [2000.0, 0.0], "swing_deg": 135.0, "width": 900.0}])
     result2 = await place_symbols(backend, plan2)
     switch2 = next(r for r in result2["placed"] if r["rule"] == "door_switch")
     assert switch2["at"] == [2200.0, 0.0]

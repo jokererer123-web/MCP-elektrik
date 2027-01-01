@@ -295,7 +295,9 @@ async def test_all_is_the_default_and_enables_every_pack(monkeypatch):
     monkeypatch.setattr(config.settings, "tool_packs", "all")
     info = await server._apply_tool_profile("full")
     disabled = set(info["disabled_tools"])
-    assert not ((PID_TOOLS | SETTINGS_TOOLS | MECH_TOOLS | ARCH_TOOLS | ELEC_TOOLS | PLANT_TOOLS) & disabled)
+    assert not (
+        (PID_TOOLS | SETTINGS_TOOLS | MECH_TOOLS | ARCH_TOOLS | ELEC_TOOLS | PLANT_TOOLS) & disabled
+    )
     assert info["tool_packs"]["enabled"] == ALL_PACKS_ENABLED
 
 

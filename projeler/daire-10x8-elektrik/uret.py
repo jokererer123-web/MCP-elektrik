@@ -26,8 +26,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ELK, HAT = "ELEKTRIK", "ELEKTRIK-HAT"
 
-# elec paketi mm varsayar; çizim metre olduğu için ölçek ve yükseklikler metreye çevrilir.
+# Çizim metre; elec config'i yerleşim uzunluklarını mm olarak saklar ve
+# config_from, metre override'larını mm'ye çevirir. scale, kağıt mm başına
+# çizim birimidir: 5 mm sembol x 1:50 = 0,25 m.
 CFG = {
+    "units": "m",
     "scale": 0.05,  # 5 mm sembol x 1:50 = 0,25 m
     "switch_height_mm": 1.10,
     "socket_height_mm": 0.30,
@@ -243,19 +246,47 @@ ROOM_NAMES = [
 
 
 def spans(start: float, end: float, gaps: list[tuple[float, float]]):
-    """[start, end] aralığının boşluklar dışındaki parçaları."""
+    """[start, end] aralığının boşluklar dışındaki, sıfır uzunluk olmayan parçaları.
+
+    Boşluklar aralığın dışına taşabilir veya birbiriyle çakışabilir; bunlar
+    kırpılır. Böylece duvar çiziminde negatif/ters segment üretmez.
+    """
+    if not (math.isfinite(start) and math.isfinite(end)) or end < start:
+        raise ValueError(f"spans: expected a finite ordered interval, got {(start, end)!r}.")
     cursor = start
-    for a, b in sorted(gaps):
+    for raw_a, raw_b in sorted(gaps):
+        if not (math.isfinite(raw_a) and math.isfinite(raw_b)):
+            raise ValueError(f"spans: non-finite gap {(raw_a, raw_b)!r}.")
+        a = max(start, min(end, raw_a))
+        b = max(start, min(end, raw_b))
+        if b <= a or b <= cursor:
+            continue
+        a = max(a, cursor)
         if a > cursor:
             yield cursor, a
-        cursor = b
+        cursor = max(cursor, b)
+        if cursor >= end:
+            break
     if end > cursor:
         yield cursor, end
 
 
 def trim(a: tuple[float, float], b: tuple[float, float], r: float = 0.125):
-    """Kumanda hattını iki sembolün kenarında başlatıp bitirir."""
+    """Kumanda hattını iki sembolün kenarında başlatıp bitirir.
+
+    Nokta aynıysa veya sembol yarıçapları hattı tersine çeviriyorsa sessizce
+    sıfır uzunluklu bir hat üretmek yerine açık bir hata verir.
+    """
+    if not math.isfinite(r) or r < 0:
+        raise ValueError(f"trim: radius must be finite and non-negative, got {r!r}.")
     length = math.dist(a, b)
+    if length <= 1e-12:
+        raise ValueError("trim: the two symbol centres must be distinct.")
+    if length <= 2.0 * r:
+        raise ValueError(
+            f"trim: distance {length:g} is too short for two {r:g} trims; "
+            "the control line would reverse."
+        )
     ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
     return (a[0] + ux * r, a[1] + uy * r), (b[0] - ux * r, b[1] - uy * r)
 
@@ -476,6 +507,12 @@ def finish(dxf_path: Path, colored: list, control_handles: list):
 
 
 def write_electrical_only(dxf_path: Path, out: Path):
+    """Keep electrical modelspace content and remove unused reference layers.
+
+    Deleting entities alone leaves DUVAR/KAPI/PENCERE/YAZI layer records in the
+    DXF. They are not geometry, but they make an electrical-only handoff look
+    like a full architectural drawing and can be re-used accidentally.
+    """
     import ezdxf
 
     doc = ezdxf.readfile(dxf_path)
@@ -483,6 +520,19 @@ def write_electrical_only(dxf_path: Path, out: Path):
     for entity in list(msp):
         if entity.dxf.layer not in (ELK, HAT):
             msp.delete_entity(entity)
+
+    # Include block and paperspace entities when deciding whether a layer is
+    # still referenced; never remove a layer that another layout still uses.
+    used_layers = set()
+    for entity in doc.entitydb.values():
+        dxf = getattr(entity, "dxf", None)
+        if dxf is not None and dxf.hasattr("layer"):
+            used_layers.add(dxf.layer.upper())
+    keep = {"0", "DEFPOINTS", ELK, HAT}
+    for layer in list(doc.layers):
+        name = layer.dxf.name.upper()
+        if name not in keep and name not in used_layers:
+            doc.layers.remove(layer.dxf.name)
     doc.saveas(out)
     return doc
 
@@ -491,7 +541,12 @@ def write_electrical_only(dxf_path: Path, out: Path):
 
 
 def _s(value: str) -> str:
-    """LISP dizgisi; ASCII dışı harfler AutoCAD'in \\U+XXXX kaçışıyla yazılır."""
+    """AutoLISP kaynak dizgisi; Unicode kodu için çift ters bölü kullanır.
+
+    AutoLISP ``\\\\`` operatörü runtime'da tek ``\\`` üretir; dolayısıyla kaynakta
+    ``\\\\U+0130`` yazmak, entmake'e DXF'nin ``\\U+0130`` kodunu verir. Tek ters
+    bölüyle kaynak yazmak AutoLISP escape işlemini bozar.
+    """
     out = []
     for ch in value:
         if ch in '\\"':
@@ -525,7 +580,7 @@ def _entmake(codes: list[str]) -> str:
     return "(entmake '(" + " ".join(codes) + "))"
 
 
-def _convert(entity) -> list[str]:
+def _convert(entity, block_names: dict[str, str] | None = None) -> list[str]:
     kind = entity.dxftype()
     head = [f"(0 . {_s(kind)})", *_common(entity)]
     d = entity.dxf
@@ -563,14 +618,15 @@ def _convert(entity) -> list[str]:
             codes += [f"(72 . {halign})", f"({vcode} . {valign})", _p(11, d.align_point)]
         return [_entmake(codes)]
     if kind == "INSERT":
+        block_name = (block_names or {}).get(d.name, d.name)
         codes = [
-            '(0 . "INSERT")', "(66 . 1)", f"(2 . {_s(d.name)})", *_common(entity), _p(10, d.insert),
+            '(0 . "INSERT")', "(66 . 1)", f"(2 . {_s(block_name)})", *_common(entity), _p(10, d.insert),
             f"(41 . {_n(d.get('xscale', 1.0))})", f"(42 . {_n(d.get('yscale', 1.0))})",
             f"(43 . {_n(d.get('zscale', 1.0))})", f"(50 . {_n(math.radians(d.get('rotation', 0.0)))})",
         ]  # fmt: skip
         lines = [_entmake(codes)]
         for attrib in entity.attribs:
-            lines += _convert(attrib)
+            lines += _convert(attrib, block_names)
         lines.append(_entmake(['(0 . "SEQEND")', f"(8 . {_s(d.layer)})"]))
         return lines
     raise ValueError(f"LISP'e çevrilmeyen nesne tipi: {kind}")
@@ -579,6 +635,12 @@ def _convert(entity) -> list[str]:
 def write_lisp(doc, out: Path) -> None:
     msp = list(doc.modelspace())
     used = sorted({e.dxf.name for e in msp if e.dxftype() == "INSERT"})
+    # Do not reuse a generic ELEC_* definition that may already exist in the
+    # target drawing with different geometry. The project-specific namespace is
+    # stable across repeated ELEKCIZ runs and cannot collide with another
+    # project that happens to use the same catalogue symbols.
+    block_names = {name: f"ELEKCIZ_10X8_{name}" for name in used}
+    marker = "ELEKCIZ_10X8_MARKER"
     body = []
     for name, color, weight in [(ELK, 10, 25), (HAT, 8, 18)]:
         record = [
@@ -599,33 +661,68 @@ def write_lisp(doc, out: Path) -> None:
         "(71 . 0)", "(42 . 0.2000)", '(3 . "arial.ttf")', '(4 . "")',
     ]  # fmt: skip
     body.append(f'(if (not (tblsearch "STYLE" "ELEK-ARIAL")) {_entmake(style)})')
+    # A dedicated marker, rather than the first symbol block, is the repeat
+    # guard. It is defined for both full and lines-only drawings. For a
+    # lines-only document the INSERT also keeps a visible-in-block-table marker
+    # on Defpoints, outside the two electrical layers used for entity counts.
+    marker_block = [
+        _entmake(['(0 . "BLOCK")', f"(2 . {_s(marker)})", "(70 . 2)", _p(10, (0, 0))]),
+        _entmake(['(0 . "CIRCLE")', '(8 . "0")', _p(10, (0, 0)), "(40 . 0.001)"]),
+        _entmake(['(0 . "ENDBLK")', '(8 . "0")']),
+    ]
+    body.append(
+        f'(if (not (tblsearch "BLOCK" {_s(marker)}))\n'
+        f"      (progn\n        {' '.join(marker_block)}))"
+    )
+    if not used:
+        body.append(
+            _entmake(
+                [
+                    '(0 . "INSERT")',
+                    f"(2 . {_s(marker)})",
+                    '(8 . "Defpoints")',
+                    _p(10, (0, 0)),
+                ]
+            )
+        )
     for name in used:
         block = doc.blocks[name]
-        lines = [_entmake(['(0 . "BLOCK")', f"(2 . {_s(name)})", "(70 . 2)", _p(10, (0, 0))])]
+        output_name = block_names[name]
+        lines = [
+            _entmake(['(0 . "BLOCK")', f"(2 . {_s(output_name)})", "(70 . 2)", _p(10, (0, 0))])
+        ]
         for entity in block:
-            lines += _convert(entity)
+            lines += _convert(entity, block_names)
         lines.append(_entmake(['(0 . "ENDBLK")', '(8 . "0")']))
         inner = "\n        ".join(lines)
-        body.append(f'(if (not (tblsearch "BLOCK" {_s(name)}))\n      (progn\n        {inner}))')
+        body.append(
+            f'(if (not (tblsearch "BLOCK" {_s(output_name)}))\n      (progn\n        {inner}))'
+        )
     for entity in msp:
-        body += _convert(entity)
+        body += _convert(entity, block_names)
 
     text = "\n      ".join(body)
+    # The dedicated project marker is a persistent repeat-run guard. A
+    # pre-existing generic electrical layer must not suppress a new drawing,
+    # while a second ELEKCIZ run must not duplicate the project.
     out.write_text(
         "; 10x8 m daire elektrik tesisati - yalnizca ELEKTRIK ve ELEKTRIK-HAT katmanlarini ekler.\n"
         "; Cizim birimi metre, plan baslangici 0,0 olmali. APPLOAD ile yukleyip ELEKCIZ yazin.\n"
+        "; Blok adlari ELEKCIZ_10X8_ onekli: baska projelerle cakismaz.\n"
         "; Geri almak icin bir kez U (UNDO) yeterli.\n"
         "(defun c:ELEKCIZ (/ ss n)\n"
-        f'  (if (ssget "_X" \'((8 . "{ELK},{HAT}")))\n'
-        f'    (princ "\\n{ELK} / {HAT} katmaninda zaten nesne var; cizim yapilmadi.")\n'
+        f'  (if (tblsearch "BLOCK" {_s(marker)})\n'
+        '    (princ "\\nELEKCIZ: bu projenin bloklari zaten var; cizim tekrarlanmadi.")\n'
         "    (progn\n"
         '      (command "_.UNDO" "_BEgin")\n'
         f"      {text}\n"
         '      (command "_.UNDO" "_End")\n'
         f'      (setq ss (ssget "_X" \'((8 . "{ELK},{HAT}"))))\n'
         "      (setq n (if ss (sslength ss) 0))\n"
-        f'      (princ (strcat "\\nELEKCIZ: " (itoa n) " / {len(msp)} nesne eklendi."))\n'
-        f'      (if (/= n {len(msp)}) (princ " EKSIK VAR: U ile geri alin."))))\n'
+        f'      (princ (strcat "\\nELEKCIZ: {len(msp)} nesne islendi; katmanlarda toplam "\n'
+        '             (itoa n) " nesne var."))\n'
+        "    )\n"
+        "  )\n"
         "  (princ))\n"
         '(princ "\\nELEKCIZ komutu hazir.")\n'
         "(princ)\n",

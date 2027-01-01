@@ -24,8 +24,6 @@ from engineering.environment.layer_states import (
     validate_properties,
 )
 
-pytestmark = pytest.mark.asyncio
-
 
 def _layer(name, **overrides) -> LayerInfo:
     base = dict(
@@ -153,6 +151,7 @@ async def _table(backend) -> dict:
     }
 
 
+@pytest.mark.asyncio
 async def test_save_change_restore_equals_the_snapshot(backend):
     await _seed(backend)
     before = await _table(backend)
@@ -185,6 +184,7 @@ async def test_save_change_restore_equals_the_snapshot(backend):
     assert await _table(backend) == before
 
 
+@pytest.mark.asyncio
 async def test_restore_applies_only_the_requested_properties(backend):
     await _seed(backend)
     await backend.layer_state_save("S")
@@ -196,6 +196,7 @@ async def test_restore_applies_only_the_requested_properties(backend):
     assert center.color == 1 and center.is_frozen is False, "frozen was not requested"
 
 
+@pytest.mark.asyncio
 async def test_restore_reports_missing_and_new_layers_and_never_creates(backend):
     await _seed(backend)
     await backend.layer_state_save("S")
@@ -206,6 +207,7 @@ async def test_restore_reports_missing_and_new_layers_and_never_creates(backend)
     assert "CENTER" not in [lyr.name for lyr in await backend.layer_list()]
 
 
+@pytest.mark.asyncio
 async def test_plot_flag_and_current_layer_round_trip(backend):
     await _seed(backend)
     backend._doc.layers.get("HIDDEN").dxf.plot = 0
@@ -218,6 +220,7 @@ async def test_plot_flag_and_current_layer_round_trip(backend):
     assert backend._doc.header["$CLAYER"] == "GEOMETRY"
 
 
+@pytest.mark.asyncio
 async def test_state_survives_save_and_reopen(backend, tmp_path):
     await _seed(backend)
     await backend.layer_state_save("PLOT", description="d")
@@ -234,6 +237,7 @@ async def test_state_survives_save_and_reopen(backend, tmp_path):
     assert center.is_frozen is True
 
 
+@pytest.mark.asyncio
 async def test_xrecord_chunks_stay_under_256_characters(backend):
     for i in range(80):
         await backend.layer_create(f"LONG-LAYER-NAME-{i:03d}-{'x' * 30}")
@@ -245,6 +249,7 @@ async def test_xrecord_chunks_stay_under_256_characters(backend):
     assert all(len(t.value) <= 255 for t in tags)
 
 
+@pytest.mark.asyncio
 async def test_replace_delete_and_missing_names(backend):
     await backend.layer_state_save("S")
     again = await backend.layer_state_save("s")
@@ -258,6 +263,7 @@ async def test_replace_delete_and_missing_names(backend):
         await backend.layer_state_delete("S")
 
 
+@pytest.mark.asyncio
 async def test_refusals_happen_before_any_write(backend):
     with pytest.raises(ValueError, match="layer state name"):
         await backend.layer_state_save("   ")
@@ -447,6 +453,7 @@ def com_backend(monkeypatch):
     return backend, document
 
 
+@pytest.mark.asyncio
 async def test_com_save_creates_the_dictionary_and_one_xrecord_of_1000_chunks(com_backend):
     backend, document = com_backend
     result = await backend.layer_state_save("PLOT", description="d")
@@ -465,6 +472,7 @@ async def test_com_save_creates_the_dictionary_and_one_xrecord_of_1000_chunks(co
     assert len(states.entries) == 1, "SetXRecordData on the existing record, no second AddXRecord"
 
 
+@pytest.mark.asyncio
 async def test_com_restore_reads_the_xrecord_and_writes_layer_properties(com_backend):
     backend, document = com_backend
     await backend.layer_state_save("S")
@@ -481,6 +489,7 @@ async def test_com_restore_reads_the_xrecord_and_writes_layer_properties(com_bac
     assert result["missing_layers"] == [] and result["new_layers"] == []
 
 
+@pytest.mark.asyncio
 async def test_com_restore_thaws_the_states_current_layer_before_making_it_current(com_backend):
     """The spec's own acceptance path, measured live: save with GEOMETRY
     current and HIDDEN frozen → thaw HIDDEN, make 0 current, freeze GEOMETRY
@@ -504,6 +513,7 @@ async def test_com_restore_thaws_the_states_current_layer_before_making_it_curre
     }
 
 
+@pytest.mark.asyncio
 async def test_com_restore_reports_a_refused_current_layer_instead_of_failing(com_backend):
     """Without ``frozen`` in the requested properties the thaw is not ours to
     make: AutoCAD's refusal lands in ``warnings`` and the rest still applies."""
@@ -522,6 +532,7 @@ async def test_com_restore_reports_a_refused_current_layer_instead_of_failing(co
     assert warning.startswith("GEOMETRY: cannot be made current: ")
 
 
+@pytest.mark.asyncio
 async def test_com_restore_never_writes_freeze_on_layer_zero(com_backend):
     """Measured live (see ``_FakeLayer``): the ``Freeze`` put on layer ``0``
     raises 'Invalid layer' even for ``False``, so a state saved with ``0``
@@ -543,6 +554,7 @@ async def test_com_restore_never_writes_freeze_on_layer_zero(com_backend):
     assert document.ActiveLayer.Name == "0" and hidden.color == 8
 
 
+@pytest.mark.asyncio
 async def test_com_list_and_delete(com_backend):
     backend, document = com_backend
     await backend.layer_state_save("A", description="one")

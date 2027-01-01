@@ -79,10 +79,15 @@ def layer_defs(config: ElecConfig | None = None) -> list[tuple[str, int, str, fl
 
 def layer_map(config: ElecConfig | None = None) -> dict[str, tuple[int, str, float]]:
     """name -> (colour, linetype, lineweight), what a missing layer is made with."""
-    return {name: (color, linetype, lineweight) for name, color, linetype, lineweight, _d in layer_defs(config)}
+    return {
+        name: (color, linetype, lineweight)
+        for name, color, linetype, lineweight, _d in layer_defs(config)
+    }
 
 
-async def ensure_layers(backend: AutoCADBackend, config: ElecConfig | None = None) -> dict[str, bool]:
+async def ensure_layers(
+    backend: AutoCADBackend, config: ElecConfig | None = None
+) -> dict[str, bool]:
     """Create every electrical layer the drawing lacks, from the configuration.
 
     Returns ``{layer_name: created}``; a layer already present is ``False``.
@@ -92,8 +97,14 @@ async def ensure_layers(backend: AutoCADBackend, config: ElecConfig | None = Non
     created: dict[str, bool] = {}
     for name, color, linetype, lineweight, _d in layer_defs(cfg):
         if name.lower() in existing:
-            created[name] = False
+            # Several roles may deliberately share one workplace layer.  Keep
+            # the first creation verdict instead of trying to create that name
+            # again for the next role (live AutoCAD rejects the duplicate).
+            created.setdefault(name, False)
             continue
         await backend.layer_create(name=name, color=color, linetype=linetype, lineweight=lineweight)
         created[name] = True
+        # Update the snapshot as well as the backend: duplicate role names in
+        # one configuration must not cause a second create call.
+        existing.add(name.lower())
     return created

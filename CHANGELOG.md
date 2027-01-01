@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The fork's `elec` pack and the source-only `projeler/daire-10x8-elektrik` example,
+  including DXF, electrical-only DXF, AutoLISP `ELEKCIZ` and a preview.
+- Explicit millimetre/metre configuration, electrical regression tests and project
+  file-level checks.
+
+### Fixed
+
+- Electrical schedule table geometry now uses the configured drawing-units-per-paper-mm
+  scale; motor circuits no longer inherit the lighting minimum section. B/C/D MCB
+  overload checks expose `I2 = 1.45 * In` and validate the curve.
+- Direct-current single-line supplies are validated instead of being marked unconditionally
+  `ok`; bathroom kind/missing geometry and out-of-wall door placements are reported safely.
+- Symbol definitions with different geometry no longer silently reuse a same-named block.
+- The example removes unused reference layers, namespaces LISP blocks and clamps degenerate
+  geometry helpers. Async test markers and the floating-dependency benchmark assertion were
+  made deterministic.
+
 ## [1.8.1] - 2026-12-11
 
 One tool: sheet nesting. 257 -> 258 tools; the resources (13) and prompt

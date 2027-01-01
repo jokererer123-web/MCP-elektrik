@@ -29,12 +29,9 @@ name, so an inserted block names itself without the caller typing a tag.
 from __future__ import annotations
 
 import difflib
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from engineering.elec.config import DEFAULT_CONFIG, ElecConfig
-
-if TYPE_CHECKING:
-    from backends.base import AutoCADBackend
 
 #: The one ATTDEF every catalogue block carries.
 TAG_ATTR = "TAG"
@@ -137,14 +134,38 @@ def _socket_shell() -> tuple[dict, ...]:
 
 SYMBOLS: tuple[Symbol, ...] = (
     # -- switches -----------------------------------------------------------
-    Symbol("switch_single", "switch", "switch", "single-pole switch", "tek kutuplu anahtar",
-           _switch_lever("single")),
-    Symbol("switch_double", "switch", "switch", "double-pole switch", "çift kutuplu anahtar",
-           _switch_lever("double")),
-    Symbol("switch_commutator", "switch", "switch", "commutator switch", "komütatör",
-           _switch_lever("commutator")),
-    Symbol("switch_crossover", "switch", "switch", "crossover switch", "çapraz anahtar",
-           _switch_lever("crossover")),
+    Symbol(
+        "switch_single",
+        "switch",
+        "switch",
+        "single-pole switch",
+        "tek kutuplu anahtar",
+        _switch_lever("single"),
+    ),
+    Symbol(
+        "switch_double",
+        "switch",
+        "switch",
+        "double-pole switch",
+        "çift kutuplu anahtar",
+        _switch_lever("double"),
+    ),
+    Symbol(
+        "switch_commutator",
+        "switch",
+        "switch",
+        "commutator switch",
+        "komütatör",
+        _switch_lever("commutator"),
+    ),
+    Symbol(
+        "switch_crossover",
+        "switch",
+        "switch",
+        "crossover switch",
+        "çapraz anahtar",
+        _switch_lever("crossover"),
+    ),
     # -- sockets ----------------------------------------------------------
     Symbol(
         "socket_grounded",
@@ -159,48 +180,143 @@ SYMBOLS: tuple[Symbol, ...] = (
             _line(-0.5, -5.0, 0.5, -5.0),
         ),
     ),
-    Symbol("socket_three_phase", "socket", "socket", "three-phase socket", "trifaze priz",
-           _socket_shell() + (_text("3~", -1.6, -2.8, 2.2),)),
-    Symbol("socket_ups", "socket", "socket", "UPS socket-outlet", "UPS prizi",
-           _socket_shell() + (_text("UPS", -2.4, -2.8, 1.8),)),
+    Symbol(
+        "socket_three_phase",
+        "socket",
+        "socket",
+        "three-phase socket",
+        "trifaze priz",
+        _socket_shell() + (_text("3~", -1.6, -2.8, 2.2),),
+    ),
+    Symbol(
+        "socket_ups",
+        "socket",
+        "socket",
+        "UPS socket-outlet",
+        "UPS prizi",
+        _socket_shell() + (_text("UPS", -2.4, -2.8, 1.8),),
+    ),
     # -- luminaires -------------------------------------------------------
-    Symbol("luminaire_ceiling", "luminaire", "luminaire", "ceiling luminaire", "tavan armatürü",
-           (_circle(0, 0, 2.5), _line(-1.8, 1.8, 1.8, -1.8), _line(-1.8, -1.8, 1.8, 1.8))),
-    Symbol("luminaire_wall", "luminaire", "luminaire", "wall luminaire", "duvar armatürü",
-           (_arc(0, 0, 2.5, 0.0, 180.0), _line(-2.5, 0.0, 2.5, 0.0))),
-    Symbol("luminaire_floodlight", "luminaire", "luminaire", "floodlight", "projectör",
-           (_poly(((-2.5, -2.0), (2.5, -2.0), (0.0, 2.5)), True),
-            _line(-0.8, -2.0, -0.8, -3.2), _line(0.8, -2.0, 0.8, -3.2))),
-    Symbol("luminaire_emergency", "luminaire", "luminaire", "emergency luminaire",
-           "acil aydınlatma armatürü",
-           (_circle(0, 0, 2.5), _text("E", -1.4, -1.4, 2.8))),
+    Symbol(
+        "luminaire_ceiling",
+        "luminaire",
+        "luminaire",
+        "ceiling luminaire",
+        "tavan armatürü",
+        (_circle(0, 0, 2.5), _line(-1.8, 1.8, 1.8, -1.8), _line(-1.8, -1.8, 1.8, 1.8)),
+    ),
+    Symbol(
+        "luminaire_wall",
+        "luminaire",
+        "luminaire",
+        "wall luminaire",
+        "duvar armatürü",
+        (_arc(0, 0, 2.5, 0.0, 180.0), _line(-2.5, 0.0, 2.5, 0.0)),
+    ),
+    Symbol(
+        "luminaire_floodlight",
+        "luminaire",
+        "luminaire",
+        "floodlight",
+        "projectör",
+        (
+            _poly(((-2.5, -2.0), (2.5, -2.0), (0.0, 2.5)), True),
+            _line(-0.8, -2.0, -0.8, -3.2),
+            _line(0.8, -2.0, 0.8, -3.2),
+        ),
+    ),
+    Symbol(
+        "luminaire_emergency",
+        "luminaire",
+        "luminaire",
+        "emergency luminaire",
+        "acil aydınlatma armatürü",
+        (_circle(0, 0, 2.5), _text("E", -1.4, -1.4, 2.8)),
+    ),
     # -- junction boxes ---------------------------------------------------
-    Symbol("box_round", "box", "box", "junction box, round", "buat",
-           (_circle(0, 0, 2.5),)),
-    Symbol("box_square", "box", "box", "junction box, square", "kare buat",
-           (_rect(-2.5, -2.5, 2.5, 2.5),)),
+    Symbol("box_round", "box", "box", "junction box, round", "buat", (_circle(0, 0, 2.5),)),
+    Symbol(
+        "box_square",
+        "box",
+        "box",
+        "junction box, square",
+        "kare buat",
+        (_rect(-2.5, -2.5, 2.5, 2.5),),
+    ),
     # -- distribution boards ---------------------------------------------
-    Symbol("panel_main", "panel", "panel", "main distribution board", "ana dağıtım tablosu",
-           (_rect(-5.0, -3.0, 5.0, 3.0), _line(-5.0, 0.0, 5.0, 0.0))),
-    Symbol("panel_sub", "panel", "panel", "sub-distribution board", "tali dağıtım tablosu",
-           (_rect(-4.0, -2.5, 4.0, 2.5), _line(-4.0, 0.0, 4.0, 0.0))),
+    Symbol(
+        "panel_main",
+        "panel",
+        "panel",
+        "main distribution board",
+        "ana dağıtım tablosu",
+        (_rect(-5.0, -3.0, 5.0, 3.0), _line(-5.0, 0.0, 5.0, 0.0)),
+    ),
+    Symbol(
+        "panel_sub",
+        "panel",
+        "panel",
+        "sub-distribution board",
+        "tali dağıtım tablosu",
+        (_rect(-4.0, -2.5, 4.0, 2.5), _line(-4.0, 0.0, 4.0, 0.0)),
+    ),
     # -- extra-low-current (zayıf akım) -----------------------------------
-    Symbol("lc_telephone", "low_current", "low_current", "telephone outlet", "telefon prizi",
-           (_rect(-2.5, -2.5, 2.5, 2.5), _text("T", -1.1, -1.4, 2.8))),
-    Symbol("lc_data", "low_current", "low_current", "data outlet", "data prizi",
-           (_rect(-2.5, -2.5, 2.5, 2.5), _text("D", -1.1, -1.4, 2.8))),
-    Symbol("lc_tv", "low_current", "low_current", "TV outlet", "TV prizi",
-           (_circle(0, 0, 2.5), _text("TV", -1.6, -1.1, 2.2))),
-    Symbol("lc_camera", "low_current", "low_current", "camera", "kamera",
-           (_poly(((-2.5, -2.0), (2.5, -2.0), (0.0, 2.5)), True), _text("K", -1.0, -1.9, 2.2))),
-    Symbol("lc_fire_button", "low_current", "low_current", "fire alarm call point",
-           "yangın alarm butonu",
-           (_rect(-2.5, -2.5, 2.5, 2.5), _text("F", -1.1, -1.4, 2.8))),
-    Symbol("lc_smoke_detector", "low_current", "low_current", "smoke detector",
-           "duman dedektörü",
-           (_circle(0, 0, 2.5), _text("SD", -1.8, -1.1, 2.0))),
-    Symbol("lc_siren", "low_current", "low_current", "sounder / siren", "siren",
-           (_circle(0, 0, 2.5), _text("S", -1.1, -1.4, 2.8))),
+    Symbol(
+        "lc_telephone",
+        "low_current",
+        "low_current",
+        "telephone outlet",
+        "telefon prizi",
+        (_rect(-2.5, -2.5, 2.5, 2.5), _text("T", -1.1, -1.4, 2.8)),
+    ),
+    Symbol(
+        "lc_data",
+        "low_current",
+        "low_current",
+        "data outlet",
+        "data prizi",
+        (_rect(-2.5, -2.5, 2.5, 2.5), _text("D", -1.1, -1.4, 2.8)),
+    ),
+    Symbol(
+        "lc_tv",
+        "low_current",
+        "low_current",
+        "TV outlet",
+        "TV prizi",
+        (_circle(0, 0, 2.5), _text("TV", -1.6, -1.1, 2.2)),
+    ),
+    Symbol(
+        "lc_camera",
+        "low_current",
+        "low_current",
+        "camera",
+        "kamera",
+        (_poly(((-2.5, -2.0), (2.5, -2.0), (0.0, 2.5)), True), _text("K", -1.0, -1.9, 2.2)),
+    ),
+    Symbol(
+        "lc_fire_button",
+        "low_current",
+        "low_current",
+        "fire alarm call point",
+        "yangın alarm butonu",
+        (_rect(-2.5, -2.5, 2.5, 2.5), _text("F", -1.1, -1.4, 2.8)),
+    ),
+    Symbol(
+        "lc_smoke_detector",
+        "low_current",
+        "low_current",
+        "smoke detector",
+        "duman dedektörü",
+        (_circle(0, 0, 2.5), _text("SD", -1.8, -1.1, 2.0)),
+    ),
+    Symbol(
+        "lc_siren",
+        "low_current",
+        "low_current",
+        "sounder / siren",
+        "siren",
+        (_circle(0, 0, 2.5), _text("S", -1.1, -1.4, 2.8)),
+    ),
 )
 
 SYMBOL_NAMES: tuple[str, ...] = tuple(symbol.name for symbol in SYMBOLS)

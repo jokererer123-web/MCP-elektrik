@@ -32,8 +32,13 @@ async def test_symbol_list_lists_the_catalogue_in_turkish(client):
     result = (await client.call_tool("elec_symbol_list", {"lang": "tr"})).structured_content
     assert result["count"] == 22
     assert result["families"] == ["switch", "socket", "luminaire", "box", "panel", "low_current"]
-    assert any(row["name"] == "switch_single" and row["label"] == "tek kutuplu anahtar" for row in result["items"])
-    filtered = (await client.call_tool("elec_symbol_list", {"query": "topraklı"})).structured_content
+    assert any(
+        row["name"] == "switch_single" and row["label"] == "tek kutuplu anahtar"
+        for row in result["items"]
+    )
+    filtered = (
+        await client.call_tool("elec_symbol_list", {"query": "topraklı"})
+    ).structured_content
     assert [row["name"] for row in filtered["items"]] == ["socket_grounded"]
 
 
@@ -100,8 +105,20 @@ async def test_load_schedule_computes_and_draws_the_table(client):
             "elec_load_schedule",
             {
                 "circuits": [
-                    {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "power_w": 600.0, "length_m": 15.0},
-                    {"id": "D1", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0},
+                    {
+                        "id": "A1",
+                        "name": "Aydınlatma",
+                        "kind": "lighting",
+                        "power_w": 600.0,
+                        "length_m": 15.0,
+                    },
+                    {
+                        "id": "D1",
+                        "name": "Priz",
+                        "kind": "socket",
+                        "power_w": 3000.0,
+                        "length_m": 20.0,
+                    },
                 ],
                 "at": [0.0, 0.0],
             },
@@ -122,10 +139,27 @@ async def test_single_line_draws_the_board_and_branches(client):
                 "spec": {
                     "panel": "P1",
                     "board": "panel_main",
-                    "supply": {"phase": "three", "power_w": 20000.0, "cos_phi": 0.9, "length_m": 10.0},
+                    "supply": {
+                        "phase": "three",
+                        "power_w": 20000.0,
+                        "cos_phi": 0.9,
+                        "length_m": 10.0,
+                    },
                     "circuits": [
-                        {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "power_w": 600.0, "length_m": 15.0},
-                        {"id": "D1", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0},
+                        {
+                            "id": "A1",
+                            "name": "Aydınlatma",
+                            "kind": "lighting",
+                            "power_w": 600.0,
+                            "length_m": 15.0,
+                        },
+                        {
+                            "id": "D1",
+                            "name": "Priz",
+                            "kind": "socket",
+                            "power_w": 3000.0,
+                            "length_m": 20.0,
+                        },
                     ],
                 },
                 "at": [0.0, 0.0],
@@ -150,3 +184,28 @@ async def test_refusals_are_tool_errors(client):
         await client.call_tool("elec_load_schedule", {"circuits": []})
     with pytest.raises(ToolError, match="'panel' is required"):
         await client.call_tool("elec_single_line", {"spec": {}, "at": [0.0, 0.0]})
+    with pytest.raises(ToolError, match="scale must be a number"):
+        await client.call_tool(
+            "elec_symbol_insert",
+            {"symbol": "switch_single", "x": 0.0, "y": 0.0, "config": {"scale": "50"}},
+        )
+
+
+async def test_config_type_errors_are_tool_errors(client, monkeypatch):
+    def broken_config(_overrides):
+        raise TypeError("malformed config")
+
+    monkeypatch.setattr("engineering.elec.config.config_from", broken_config)
+    calls = [
+        ("elec_symbol_insert", {"symbol": "switch_single", "x": 0.0, "y": 0.0}),
+        ("elec_place", {}),
+        (
+            "elec_line_draw",
+            {"from_": {"x": 0.0, "y": 0.0}, "to": {"x": 1.0, "y": 1.0}},
+        ),
+        ("elec_load_schedule", {"circuits": []}),
+        ("elec_single_line", {"spec": {}, "at": [0.0, 0.0]}),
+    ]
+    for tool, args in calls:
+        with pytest.raises(ToolError, match="malformed config"):
+            await client.call_tool(tool, args)

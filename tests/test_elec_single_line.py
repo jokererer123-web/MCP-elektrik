@@ -22,7 +22,13 @@ def _spec(**overrides):
         "board": "panel_main",
         "supply": {"phase": "three", "power_w": 20000.0, "cos_phi": 0.9, "length_m": 10.0},
         "circuits": [
-            {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "power_w": 600.0, "length_m": 15.0},
+            {
+                "id": "A1",
+                "name": "Aydınlatma",
+                "kind": "lighting",
+                "power_w": 600.0,
+                "length_m": 15.0,
+            },
             {"id": "D1", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0},
         ],
     }
@@ -42,9 +48,7 @@ def test_rows_match_the_load_schedule_exactly():
 
 
 def test_the_supply_can_be_given_as_a_design_current():
-    rows = single_line_rows(
-        _spec(supply={"ib_a": 63.0, "curve": "C", "section_mm2": 16.0})
-    )
+    rows = single_line_rows(_spec(supply={"ib_a": 63.0, "curve": "C", "section_mm2": 16.0}))
     assert rows["supply"]["ib_a"] == 63.0
     assert rows["supply"]["in_a"] == 63.0
     assert rows["supply"]["curve"] == "C"
@@ -52,7 +56,9 @@ def test_the_supply_can_be_given_as_a_design_current():
 
 def test_refusals_name_the_field():
     with pytest.raises(ValueError, match="'panel' is required"):
-        single_line_rows({"circuits": [{"id": "A1", "kind": "lighting", "power_w": 1.0, "length_m": 1.0}]})
+        single_line_rows(
+            {"circuits": [{"id": "A1", "kind": "lighting", "power_w": 1.0, "length_m": 1.0}]}
+        )
     with pytest.raises(ValueError, match="board must be"):
         single_line_rows(_spec(board="panel_medium"))
     with pytest.raises(ValueError, match="supply needs"):
@@ -60,7 +66,9 @@ def test_refusals_name_the_field():
     with pytest.raises(ValueError, match="non-empty list"):
         single_line_rows(_spec(circuits=[]))
     with pytest.raises(ValueError, match="kind must be one of"):
-        single_line_rows(_spec(circuits=[{"id": "X", "kind": "plumbing", "power_w": 1.0, "length_m": 1.0}]))
+        single_line_rows(
+            _spec(circuits=[{"id": "X", "kind": "plumbing", "power_w": 1.0, "length_m": 1.0}])
+        )
 
 
 @pytest.mark.asyncio
@@ -86,7 +94,13 @@ async def test_the_board_grows_with_the_circuit_count(backend):
         backend,
         _spec(
             circuits=[
-                {"id": f"D{i}", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0}
+                {
+                    "id": f"D{i}",
+                    "name": "Priz",
+                    "kind": "socket",
+                    "power_w": 3000.0,
+                    "length_m": 20.0,
+                }
                 for i in range(1, 7)
             ]
         ),
