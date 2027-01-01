@@ -29,8 +29,16 @@ from engineering.elec.schedule import (
 def test_the_published_socket_example_from_the_cited_calculator():
     """3000 W, 230 V, cos phi 1, 20 m, B1: Ib 13.04 A, B16, 4 mm2, 1.28 %."""
     row = compute_circuit(
-        {"id": "D1", "name": "Priz", "kind": "socket", "phase": "single",
-         "power_w": 3000.0, "cos_phi": 1.0, "length_m": 20.0, "method": "B1"}
+        {
+            "id": "D1",
+            "name": "Priz",
+            "kind": "socket",
+            "phase": "single",
+            "power_w": 3000.0,
+            "cos_phi": 1.0,
+            "length_m": 20.0,
+            "method": "B1",
+        }
     )
     assert row["ib_a"] == pytest.approx(13.043, abs=1e-3)
     assert row["in_a"] == 16.0
@@ -46,8 +54,16 @@ def test_the_published_socket_example_from_the_cited_calculator():
 def test_the_published_lighting_example():
     """600 W, 15 m, B1: Ib 2.6 A, B6, 1.5 mm2, about 0.51 %."""
     row = compute_circuit(
-        {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "phase": "single",
-         "power_w": 600.0, "cos_phi": 1.0, "length_m": 15.0, "method": "B1"}
+        {
+            "id": "A1",
+            "name": "Aydınlatma",
+            "kind": "lighting",
+            "phase": "single",
+            "power_w": 600.0,
+            "cos_phi": 1.0,
+            "length_m": 15.0,
+            "method": "B1",
+        }
     )
     assert row["ib_a"] == pytest.approx(2.609, abs=1e-3)
     assert row["in_a"] == 6.0
@@ -63,9 +79,18 @@ def test_the_published_three_phase_example_with_correction_factors():
     25 mm2 (96 x 0.752 = 72.2 A) passes - so the section is 25 mm2.
     """
     row = compute_circuit(
-        {"id": "M1", "name": "Motor", "kind": "motor", "phase": "three",
-         "power_w": 30000.0, "cos_phi": 0.85, "length_m": 30.0, "method": "C",
-         "ambient_c": 35.0, "circuits_in_conduit": 2}
+        {
+            "id": "M1",
+            "name": "Motor",
+            "kind": "motor",
+            "phase": "three",
+            "power_w": 30000.0,
+            "cos_phi": 0.85,
+            "length_m": 30.0,
+            "method": "C",
+            "ambient_c": 35.0,
+            "circuits_in_conduit": 2,
+        }
     )
     assert row["ib_a"] == pytest.approx(50.9, abs=0.1)
     assert row["in_a"] == 63.0
@@ -80,8 +105,16 @@ def test_the_published_three_phase_example_with_correction_factors():
 def test_a_drop_violation_is_reported_not_hidden():
     """A very long socket run: 3000 W, 250 m, B1 - even 35 mm2 drops 1.82 %."""
     row = compute_circuit(
-        {"id": "D9", "name": "Uzun priz", "kind": "socket", "phase": "single",
-         "power_w": 3000.0, "cos_phi": 1.0, "length_m": 250.0, "method": "B1"}
+        {
+            "id": "D9",
+            "name": "Uzun priz",
+            "kind": "socket",
+            "phase": "single",
+            "power_w": 3000.0,
+            "cos_phi": 1.0,
+            "length_m": 250.0,
+            "method": "B1",
+        }
     )
     assert row["ok"] is False
     assert row["section_mm2"] == 35.0
@@ -134,7 +167,13 @@ def test_the_two_ampacity_tables_are_the_cited_values():
 def test_load_schedule_totals_and_refusals():
     schedule = load_schedule(
         [
-            {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "power_w": 600.0, "length_m": 15.0},
+            {
+                "id": "A1",
+                "name": "Aydınlatma",
+                "kind": "lighting",
+                "power_w": 600.0,
+                "length_m": 15.0,
+            },
             {"id": "D1", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0},
         ]
     )
@@ -152,8 +191,16 @@ def test_load_schedule_totals_and_refusals():
         load_schedule([{"id": "X", "kind": "socket", "power_w": 0.0, "length_m": 1.0}])
     with pytest.raises(ValueError, match="no cited table"):
         load_schedule(
-            [{"id": "X", "kind": "socket", "phase": "single", "method": "B2",
-              "power_w": 1.0, "length_m": 1.0}]
+            [
+                {
+                    "id": "X",
+                    "kind": "socket",
+                    "phase": "single",
+                    "method": "B2",
+                    "power_w": 1.0,
+                    "length_m": 1.0,
+                }
+            ]
         )
 
 
@@ -161,7 +208,13 @@ def test_load_schedule_totals_and_refusals():
 async def test_the_schedule_is_drawn_as_a_turkish_table(backend):
     schedule = load_schedule(
         [
-            {"id": "A1", "name": "Aydınlatma", "kind": "lighting", "power_w": 600.0, "length_m": 15.0},
+            {
+                "id": "A1",
+                "name": "Aydınlatma",
+                "kind": "lighting",
+                "power_w": 600.0,
+                "length_m": 15.0,
+            },
             {"id": "D1", "name": "Priz", "kind": "socket", "power_w": 3000.0, "length_m": 20.0},
         ]
     )

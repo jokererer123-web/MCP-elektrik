@@ -8707,6 +8707,7 @@ class EzdxfBackend(EzdxfCheckpoints, EzdxfChangeSets, AutoCADBackend):
         base_y=0.0,
         overwrite=False,
         create_layers=False,
+        description=None,
     ) -> dict:
         """A block definition with ATTDEFs from typed specs.
 
@@ -8742,6 +8743,10 @@ class EzdxfBackend(EzdxfCheckpoints, EzdxfChangeSets, AutoCADBackend):
         ents = validate_entity_specs(entities)
         atts = validate_attdef_specs(attdefs)
         base = (*validate_base_point(base_x, base_y), 0.0)
+        if description is not None and not isinstance(description, str):
+            raise TypeError(
+                f"block_define: description must be a string or None, got {description!r}."
+            )
         wanted_layers = referenced_layers(ents)
         align_map = {
             "left": TextEntityAlignment.LEFT,
@@ -8776,6 +8781,8 @@ class EzdxfBackend(EzdxfCheckpoints, EzdxfChangeSets, AutoCADBackend):
                 blk = existing
                 blk.delete_all_entities()
                 blk.block.dxf.base_point = base
+            if description is not None:
+                blk.block.dxf.description = description
             for spec in ents:
                 attribs = {
                     "layer": spec["layer"],

@@ -23,14 +23,32 @@ The defaults are the Turkish practice the package ships with: 1:50 plan scale,
 230/400 V, 50 Hz, TN-S, 30 mA residual current protection on socket circuits,
 1.5 mm² lighting and 2.5 mm² socket minimum sections, and a 1.5 % / 3 %
 voltage-drop limit.
+
+**Units.** ``scale`` is the number of drawing units per paper millimetre: 50
+means a millimetre drawing at 1:50, while 0.05 means a metre drawing at 1:50.
+The ``_mm`` placement fields are stored in millimetres. ``units`` describes the
+drawing's geometry unit (``"mm"`` or ``"m"``); overrides for those fields are
+expressed in that unit and normalized to millimetres by :func:`config_from`.
+For example, a metre drawing uses ``units="m", scale=0.05`` and may pass
+``switch_height_mm=1.10`` for a 1.10 m switch. Use :func:`length_to_drawing`
+when a millimetre value must be placed in drawing coordinates.
 """
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
-from typing import Any, Mapping
+from typing import Any
 
-__all__ = ["ElecConfig", "DEFAULT_CONFIG", "config_from", "DRAFTING_BASIS"]
+__all__ = [
+    "ElecConfig",
+    "DEFAULT_CONFIG",
+    "config_from",
+    "DRAFTING_BASIS",
+    "length_to_drawing",
+    "length_to_mm",
+]
 
 #: What the drafting numbers in this module are, stated in every row that
 #: reports one. Mirrors ``engineering.arch.catalogue.SIZE_BASIS``.
@@ -45,8 +63,12 @@ class ElecConfig:
     """Every configurable value of the ``elec`` package, with its default."""
 
     # -- plot ---------------------------------------------------------------
-    #: Plot-scale denominator: 50 means 1:50, the package's default.
+    #: Drawing units per paper millimetre: 50 means 1:50 in a mm drawing;
+    #: 0.05 means 1:50 in a metre drawing.
     scale: float = 50.0
+    #: Unit of the drawing's geometry and of placement overrides: mm or m.
+    #: The stored placement fields themselves always remain in millimetres.
+    units: str = "mm"
 
     # -- symbol drafting sizes (paper mm; drawing units = paper mm x scale) --
     #: The plan symbol's overall size on the printed sheet, in millimetres.
@@ -104,6 +126,10 @@ class ElecConfig:
     min_socket_section_mm2: float = 2.5
     #: Minimum lighting-circuit conductor (mm2).
     min_lighting_section_mm2: float = 1.5
+    #: Minimum motor-circuit conductor (mm2). This is a conservative repository
+    #: default, not a claimed universal standard; a motor nameplate and the
+    #: applicable installation method can require a larger section.
+    min_motor_section_mm2: float = 2.5
     #: Protection curve for socket and lighting circuits.
     breaker_curve_lighting: str = "B"
     breaker_curve_socket: str = "B"
@@ -117,45 +143,10 @@ DEFAULT_CONFIG = ElecConfig()
 OVERRIDABLE: frozenset[str] = frozenset(f.name for f in fields(ElecConfig))
 
 
-def config_from(overrides: Mapping[str, Any] | None = None) -> ElecConfig:
-    """``DEFAULT_CONFIG`` with ``overrides`` applied, validated before use.
-
-    Refuses an unknown key (with the known ones) and a non-finite or
-    non-positive value for any numeric key, so a bad configuration cannot
-    produce a drawing nobody can read.
-    """
-    if not overrides:
-        return DEFAULT_CONFIG
-    unknown = sorted(set(overrides) - OVERRIDABLE)
-    if unknown:
-        raise ValueError(
-            f"elec config: unknown key(s) {', '.join(unknown)}; "
-            f"known keys: {', '.join(sorted(OVERRIDABLE))}."
-        )
-    clean: dict[str, Any] = {}
-    for key, value in overrides.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            # Strings are legal (layer names, curves); numbers are checked.
-            if isinstance(value, str):
-                clean[key] = value
-                continue
-            raise ValueError(f"elec config: {key} must be a number or a string, got {value!r}.")
-        number = float(value)
-        if number != number or number in (float("inf"), float("-inf")):
-            raise ValueError(f"elec config: {key} must be finite, got {value!r}.")
-        if key in _POSITIVE_KEYS and number <= 0.0:
-            raise ValueError(f"elec config: {key} must be greater than zero, got {number:g}.")
-        clean[key] = number
-    return replace(DEFAULT_CONFIG, **clean)
-
-
-#: Numeric keys that must be positive. Layer names and curves are strings; the
-#: rest of the numeric keys are physical quantities that cannot be zero.
-_POSITIVE_KEYS: frozenset[str] = frozenset(
+#: Placement fields whose stored values are millimetres. Overrides for these
+#: fields are expressed in the selected drawing unit (see ``units``).
+LENGTH_KEYS: frozenset[str] = frozenset(
     {
-        "scale",
-        "symbol_paper_mm",
-        "tag_height_mm",
         "switch_height_mm",
         "socket_height_mm",
         "switch_door_offset_mm",
@@ -164,6 +155,114 @@ _POSITIVE_KEYS: frozenset[str] = frozenset(
         "bathroom_zone2_band_mm",
         "bathroom_socket_exclusion_mm",
         "bathroom_zone1_height_mm",
+    }
+)
+
+#: String-valued keys. Keeping this list explicit prevents a numeric typo such
+#: as ``scale="50"`` from being accepted and failing later inside drawing code.
+STRING_KEYS: frozenset[str] = frozenset(
+    {
+        key
+        for key in OVERRIDABLE
+        if key == "units" or key.startswith("layer_") or key.startswith("breaker_curve_")
+    }
+)
+CURVE_KEYS: frozenset[str] = frozenset(
+    key for key in OVERRIDABLE if key.startswith("breaker_curve_")
+)
+BREAKER_CURVES: tuple[str, ...] = ("B", "C", "D")
+
+
+def length_to_drawing(config: ElecConfig, millimetres: float) -> float:
+    """Convert a stored millimetre length to the drawing's geometry unit."""
+    cfg = config or DEFAULT_CONFIG
+    value = float(millimetres)
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(f"length must be a finite, non-negative number, got {millimetres!r}.")
+    return value / 1000.0 if cfg.units == "m" else value
+
+
+def length_to_mm(config: ElecConfig, drawing_value: float) -> float:
+    """Convert a drawing-coordinate length back to millimetres for a report."""
+    cfg = config or DEFAULT_CONFIG
+    value = float(drawing_value)
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(f"length must be a finite, non-negative number, got {drawing_value!r}.")
+    return value * 1000.0 if cfg.units == "m" else value
+
+
+def config_from(overrides: Mapping[str, Any] | None = None) -> ElecConfig:
+    """``DEFAULT_CONFIG`` with validated ``overrides`` applied.
+
+    Unknown keys, wrong JSON types, non-finite numbers and non-positive physical
+    quantities are refused with the field name. Placement-length overrides use
+    ``units`` (millimetres by default, metres for a metre-modelled drawing) and
+    are normalized to the dataclass's millimetre representation. Thus
+    ``config_from({"units": "m", "switch_height_mm": 1.10})`` stores 1100 mm,
+    while ``length_to_drawing`` returns 1.10 drawing units again.
+    """
+    if overrides is None:
+        return DEFAULT_CONFIG
+    if not isinstance(overrides, Mapping):
+        raise ValueError(f"elec config: expected an object, got {overrides!r}.")
+    unknown = sorted(set(overrides) - OVERRIDABLE)
+    if unknown:
+        raise ValueError(
+            f"elec config: unknown key(s) {', '.join(unknown)}; "
+            f"known keys: {', '.join(sorted(OVERRIDABLE))}."
+        )
+    units = overrides.get("units", DEFAULT_CONFIG.units)
+    if not isinstance(units, str) or units not in ("mm", "m"):
+        raise ValueError(f"elec config: units must be 'mm' or 'm', got {units!r}.")
+
+    # A metre-modelled drawing defaults to the same 1:50 plot scale as the
+    # millimetre default (0.05 drawing units per paper mm), unless scale is
+    # explicitly supplied. This avoids a surprising 50x symbol size.
+    clean: dict[str, Any] = {
+        "units": units,
+        "scale": 0.05 if units == "m" else DEFAULT_CONFIG.scale,
+    }
+    for key, value in overrides.items():
+        if key == "units":
+            continue
+        if key in STRING_KEYS:
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"elec config: {key} must be a non-empty string, got {value!r}.")
+            if key in CURVE_KEYS:
+                curve = value.strip().upper()
+                if curve not in BREAKER_CURVES:
+                    raise ValueError(
+                        f"elec config: {key} must be one of {', '.join(BREAKER_CURVES)}, "
+                        f"got {value!r}."
+                    )
+                clean[key] = curve
+            else:
+                clean[key] = value
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"elec config: {key} must be a number, got {value!r}.")
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"elec config: {key} must be finite, got {value!r}.")
+        if key in LENGTH_KEYS and units == "m":
+            number *= 1000.0
+        if key in _POSITIVE_KEYS and number <= 0.0:
+            raise ValueError(f"elec config: {key} must be greater than zero, got {number:g}.")
+        if key == "cos_phi" and number > 1.0:
+            raise ValueError(f"elec config: cos_phi must be in (0, 1], got {number:g}.")
+        clean[key] = number
+    return replace(DEFAULT_CONFIG, **clean)
+
+
+#: Numeric keys that must be positive. Layer names, units and curves are
+#: strings; the rest of the numeric keys are physical quantities that cannot
+#: be zero. Motor circuits use the explicit motor minimum below.
+_POSITIVE_KEYS: frozenset[str] = frozenset(
+    {
+        "scale",
+        "symbol_paper_mm",
+        "tag_height_mm",
+        *LENGTH_KEYS,
         "voltage_single",
         "voltage_three",
         "cos_phi",
@@ -173,5 +272,6 @@ _POSITIVE_KEYS: frozenset[str] = frozenset(
         "rcd_socket_ma",
         "min_socket_section_mm2",
         "min_lighting_section_mm2",
+        "min_motor_section_mm2",
     }
 )

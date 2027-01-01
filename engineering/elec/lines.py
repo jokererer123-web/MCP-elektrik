@@ -18,9 +18,10 @@ symbol that was just placed.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Mapping
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
-from engineering.elec.config import DEFAULT_CONFIG, ElecConfig
+from engineering.elec.config import DEFAULT_CONFIG, ElecConfig, length_to_mm
 from engineering.elec.layers import ensure_layers, role_layer
 from engineering.elec.xdata import encode_payload, line_payload, write_payload
 
@@ -64,7 +65,11 @@ def route_points(
     segment.
     """
     if mode not in ("auto", "direct", "waypoints"):
-        raise ValueError(f"elec line: route must be 'auto', 'direct' or a waypoint list, got {mode!r}.")
+        raise ValueError(
+            f"elec line: route must be 'auto', 'direct' or a waypoint list, got {mode!r}."
+        )
+    if mode == "waypoints" and waypoints is None:
+        raise ValueError("elec line: waypoints must be a non-empty list of [x, y].")
     if waypoints is not None:
         if not isinstance(waypoints, (list, tuple)) or not waypoints:
             raise ValueError("elec line: waypoints must be a non-empty list of [x, y].")
@@ -73,7 +78,10 @@ def route_points(
             if not isinstance(point, (list, tuple)) or len(point) != 2:
                 raise ValueError(f"elec line: waypoints[{index}] must be [x, y], got {point!r}.")
             points.append(
-                (_finite(point[0], f"waypoints[{index}][0]"), _finite(point[1], f"waypoints[{index}][1]"))
+                (
+                    _finite(point[0], f"waypoints[{index}][0]"),
+                    _finite(point[1], f"waypoints[{index}][1]"),
+                )
             )
         points.append(end)
     elif mode == "direct" or start == end:
@@ -84,9 +92,7 @@ def route_points(
         horizontal_first = [start, (end[0], start[1]), end]
         vertical_first = [start, (start[0], end[1]), end]
         points = (
-            horizontal_first
-            if abs(end[0] - start[0]) >= abs(end[1] - start[1])
-            else vertical_first
+            horizontal_first if abs(end[0] - start[0]) >= abs(end[1] - start[1]) else vertical_first
         )
 
     cleaned: list[tuple[float, float]] = []
@@ -98,7 +104,9 @@ def route_points(
     return cleaned
 
 
-async def _endpoint(backend: AutoCADBackend, endpoint: Mapping[str, Any], where: str) -> tuple[float, float]:
+async def _endpoint(
+    backend: AutoCADBackend, endpoint: Mapping[str, Any], where: str
+) -> tuple[float, float]:
     if not isinstance(endpoint, Mapping):
         raise ValueError(f"elec line: {where} must be an object, got {endpoint!r}.")
     if "x" in endpoint and "y" in endpoint:
@@ -142,9 +150,15 @@ async def draw_line(
     if kind not in LINE_KINDS:
         raise ValueError(f"elec line: kind must be one of {', '.join(LINE_KINDS)}, got {kind!r}.")
     waypoints = None
-    mode = route if isinstance(route, str) else "waypoints"
-    if isinstance(route, list):
+    if isinstance(route, str):
+        mode = route
+    elif isinstance(route, (list, tuple)):
+        mode = "waypoints"
         waypoints = route
+    else:
+        raise ValueError(
+            f"elec line: route must be 'auto', 'direct' or a waypoint list, got {route!r}."
+        )
 
     start = await _endpoint(backend, from_, "from_")
     end = await _endpoint(backend, to, "to")
@@ -152,9 +166,10 @@ async def draw_line(
 
     layer = role_layer(cfg, KIND_ROLE[kind])
     await ensure_layers(backend, cfg)
-    length_mm = sum(
-        math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:])
+    length_drawing = sum(
+        math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:], strict=False)
     )
+    length_mm = length_to_mm(cfg, length_drawing)
     payload = line_payload(kind, label or "", points)
     info = await backend.entity_create_polyline(
         [[x, y] for x, y in points],
@@ -167,12 +182,18 @@ async def draw_line(
     label_handle = None
     if label:
         # the label sits on the longest segment's midpoint, on the text layer
-        longest = max(zip(points, points[1:]), key=lambda pair: math.hypot(
-            pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]
-        ))
+        longest = max(
+            zip(points, points[1:], strict=False),
+            key=lambda pair: math.hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]),
+        )
         mid = ((longest[0][0] + longest[1][0]) / 2.0, (longest[0][1] + longest[1][1]) / 2.0)
         text = await backend.entity_create_text(
-            str(label), mid[0], mid[1], cfg.tag_height_mm * cfg.scale, 0.0, layer=role_layer(cfg, "text")
+            str(label),
+            mid[0],
+            mid[1],
+            cfg.tag_height_mm * cfg.scale,
+            0.0,
+            layer=role_layer(cfg, "text"),
         )
         label_handle = text.handle
 
@@ -184,6 +205,8 @@ async def draw_line(
         "route": mode if mode != "waypoints" else "waypoints",
         "points": [[x, y] for x, y in points],
         "length_mm": round(length_mm, 3),
+        "length": round(length_drawing, 6),
+        "units": cfg.units,
         "label": label,
         "label_handle": label_handle,
         "xdata_app": "ACADMCP_ELEC",

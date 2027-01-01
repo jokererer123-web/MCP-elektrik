@@ -32,8 +32,6 @@ from engineering.standards.papers import (
 )
 from engineering.standards.pdfinfo import read_mediabox
 
-pytestmark = pytest.mark.asyncio
-
 SHEET = "Sheet"
 
 
@@ -353,6 +351,7 @@ async def _mediabox_after_export(backend, tmp_path, layout: str):
     return read_mediabox(str(pdf))
 
 
+@pytest.mark.asyncio
 async def test_apply_iso_a3_landscape_and_the_pdf_mediabox_agrees(backend, tmp_path):
     await _sheet(backend)
     result = await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A3", "landscape"))
@@ -380,6 +379,7 @@ async def test_apply_iso_a3_landscape_and_the_pdf_mediabox_agrees(backend, tmp_p
     assert abs(width - 420.0) <= 0.5 and abs(height - 297.0) <= 0.5
 
 
+@pytest.mark.asyncio
 async def test_apply_full_bleed_a3_round_trips_and_the_pdf_mediabox_agrees(backend, tmp_path):
     """Issue #18 on the headless engine: the full-bleed name is written into
     the LAYOUT's plot settings, read back by page_setup_list, carried by the
@@ -405,6 +405,7 @@ async def test_apply_full_bleed_a3_round_trips_and_the_pdf_mediabox_agrees(backe
     assert abs(width - 420.0) <= 0.5 and abs(height - 297.0) <= 0.5
 
 
+@pytest.mark.asyncio
 async def test_apply_bleed_expand_portrait_a4(backend, tmp_path):
     await _sheet(backend)
     await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A4", "portrait", bleed="expand"))
@@ -413,6 +414,7 @@ async def test_apply_bleed_expand_portrait_a4(backend, tmp_path):
     assert row["size_mm"] == [210.0, 297.0] and row["orientation"] == "portrait"
 
 
+@pytest.mark.asyncio
 async def test_apply_ansi_b(backend, tmp_path):
     await _sheet(backend)
     await backend.page_setup_apply(SHEET, resolve_page_setup("ANSI_B", "landscape", scale="1:1"))
@@ -423,6 +425,7 @@ async def test_apply_ansi_b(backend, tmp_path):
     assert abs(width - 432.0) <= 0.5 and abs(height - 279.0) <= 0.5
 
 
+@pytest.mark.asyncio
 async def test_apply_portrait_a4(backend, tmp_path):
     await _sheet(backend)
     await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A4", "portrait"))
@@ -444,6 +447,7 @@ def _ink_columns(png_path: str) -> tuple[int, int, int]:
     return inked[0], inked[-1], width
 
 
+@pytest.mark.asyncio
 async def test_rotated_layout_renders_the_whole_sheet(backend, tmp_path):
     """plot_rotation 1 is AutoCAD's landscape-on-portrait-media convention.
 
@@ -497,6 +501,7 @@ async def _export_png(backend, tmp_path, layout: str, stem: str):
     return result, _ink_columns(str(png))
 
 
+@pytest.mark.asyncio
 async def test_layout_plot_honours_the_plot_scale(backend, tmp_path):
     """A 1:2 sheet holds twice the paper-space units a 1:1 sheet holds.
 
@@ -530,6 +535,7 @@ async def test_layout_plot_honours_the_plot_scale(backend, tmp_path):
     assert last < last_full - 20, "1:2 and 1:1 must not render the same"
 
 
+@pytest.mark.asyncio
 async def test_custom_scale_sizes_the_window_too(backend):
     """1:5 takes the custom route (as on the live engine), so it rides on the
     numerator / denominator."""
@@ -540,6 +546,7 @@ async def test_custom_scale_sizes_the_window_too(backend):
     assert frame["xlim"][1] - frame["xlim"][0] == pytest.approx(2100.0)
 
 
+@pytest.mark.asyncio
 async def test_fit_on_a_layout_plot_is_one_to_one(backend):
     """AutoCAD greys "Fit to paper" out under the layout plot area."""
     await _sheet(backend)
@@ -557,6 +564,7 @@ async def test_fit_on_a_layout_plot_is_one_to_one(backend):
         pytest.param("ANSI_B", "inches", (432.0, 279.0), (16.0, 10.0), id="inches"),
     ],
 )
+@pytest.mark.asyncio
 async def test_extents_plot_fits_the_printable_area_and_centres(
     backend, tmp_path, paper, paper_units, sheet_mm, frame_units
 ):
@@ -609,6 +617,7 @@ async def test_extents_plot_fits_the_printable_area_and_centres(
     assert abs(last - int(width * (ink_left_mm + frame_mm) / sheet_w)) <= 3, (first, last, width)
 
 
+@pytest.mark.asyncio
 async def test_extents_plot_at_a_fixed_scale_starts_at_the_plot_origin(backend):
     await _sheet(backend)
     await backend.page_setup_apply(
@@ -625,6 +634,7 @@ async def test_extents_plot_at_a_fixed_scale_starts_at_the_plot_origin(backend):
     assert frame["xlim"][1] - frame["xlim"][0] == pytest.approx(840.0)
 
 
+@pytest.mark.asyncio
 async def test_extents_plot_of_an_empty_layout_falls_back_to_the_sheet(backend):
     await _sheet(backend)
     await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A3", plot_area="extents"))
@@ -634,6 +644,7 @@ async def test_extents_plot_of_an_empty_layout_falls_back_to_the_sheet(backend):
     assert frame["xlim"][1] - frame["xlim"][0] == pytest.approx(420.0)
 
 
+@pytest.mark.asyncio
 async def test_unrenderable_plot_area_is_reported_not_hidden(backend, tmp_path):
     """display / view need a screen; the headless engine plots the sheet and says so."""
     pytest.importorskip("matplotlib", reason="rendering needs the [pdf] extra")
@@ -649,6 +660,7 @@ async def test_unrenderable_plot_area_is_reported_not_hidden(backend, tmp_path):
     assert result["scale_applied"] is True
 
 
+@pytest.mark.asyncio
 async def test_apply_materialises_the_default_flags_before_setting_centre(backend):
     """Measured: set_flag_state starts from 0 on a fresh layout, so a naive
     plot_centered(True) writes 4 and drops lineweights/plot-styles/viewports-first."""
@@ -671,6 +683,7 @@ async def test_apply_materialises_the_default_flags_before_setting_centre(backen
     assert (await backend.page_setup_list(SHEET))[0]["center"] is False
 
 
+@pytest.mark.asyncio
 async def test_layout_plot_never_sets_the_centre_bit_and_reports_it_not_applicable(backend):
     """A layout plot is the whole sheet from its origin: AutoCAD disables
     'Center the plot' (ActiveX refuses CenterPlot=True under acLayout). The
@@ -694,6 +707,7 @@ async def test_layout_plot_never_sets_the_centre_bit_and_reports_it_not_applicab
     assert result["changed"]["plot_area"] == ["extents", "layout"]
 
 
+@pytest.mark.asyncio
 async def test_custom_scale_clears_the_standard_scale_bit_and_writes_the_ratio(backend):
     await _sheet(backend)
     await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A3", scale="1:5"))
@@ -718,6 +732,7 @@ async def test_custom_scale_clears_the_standard_scale_bit_and_writes_the_ratio(b
         ("10:1", 31, 10.0),
     ],
 )
+@pytest.mark.asyncio
 async def test_standard_scale_writes_the_code_and_the_factor_autocad_plots_by(
     backend, label, code, factor
 ):
@@ -776,6 +791,7 @@ def _autocad_authored_scale(layout, code, numerator, denominator, factor):
         (22, 1.0, 16.0, 0.0625, "1:16", 6720.0),
     ],
 )
+@pytest.mark.asyncio
 async def test_list_and_render_read_an_autocad_authored_sheet_at_its_own_scale(
     backend, code, numerator, denominator, factor, label, units_across
 ):
@@ -797,6 +813,7 @@ async def test_list_and_render_read_an_autocad_authored_sheet_at_its_own_scale(
     assert frame["xlim"][1] - frame["xlim"][0] == pytest.approx(units_across)
 
 
+@pytest.mark.asyncio
 async def test_apply_keeps_the_viewports(backend):
     await _sheet(backend)
     await backend.viewport_create(SHEET, 210, 148.5, 260, 180, 0, 0, scale=1.0)
@@ -805,6 +822,7 @@ async def test_apply_keeps_the_viewports(backend):
     assert (await backend.viewport_list(SHEET))["count"] == before
 
 
+@pytest.mark.asyncio
 async def test_changed_reports_only_what_moved(backend):
     await _sheet(backend)
     first = await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A3"))
@@ -817,6 +835,7 @@ async def test_changed_reports_only_what_moved(backend):
     assert third["changed"] == {"plot_style": ["monochrome.ctb", "acad.ctb"]}
 
 
+@pytest.mark.asyncio
 async def test_unknown_ctb_is_written_and_flagged(backend):
     await _sheet(backend)
     result = await backend.page_setup_apply(
@@ -826,6 +845,7 @@ async def test_unknown_ctb_is_written_and_flagged(backend):
     assert (await backend.page_setup_list(SHEET))[0]["plot_style"] == "company.ctb"
 
 
+@pytest.mark.asyncio
 async def test_refusals_happen_before_any_write(backend):
     await _sheet(backend)
     dxf = backend._doc.layouts.get(SHEET).dxf_layout.dxf
@@ -841,6 +861,7 @@ async def test_refusals_happen_before_any_write(backend):
         await backend.page_setup_list("Nope")
 
 
+@pytest.mark.asyncio
 async def test_list_covers_every_paper_layout_and_skips_model(backend):
     await _sheet(backend, "A")
     await _sheet(backend, "B")
@@ -865,6 +886,7 @@ def _rotated_a4(backend, name: str = "Rot", rotation: int = 1):
     return lay
 
 
+@pytest.mark.asyncio
 async def test_list_turns_the_margins_with_the_sheet(backend):
     """The row used to swap ``size_mm`` for rotation 1/3 but report the
     margins un-turned: [20, 20, 7.5, 7.5] on a 297 x 210 sheet whose true
@@ -889,6 +911,7 @@ async def test_list_turns_the_margins_with_the_sheet(backend):
 
 
 @pytest.mark.parametrize("rotation", [1, 2, 3])
+@pytest.mark.asyncio
 async def test_apply_on_a_turned_sheet_keeps_the_effective_margins(backend, rotation):
     """``page_setup_apply`` writes ``plot_rotation`` 0 (orientation rides on
     width/height). With no ``margins_mm`` asked for, the stored margins used
@@ -918,6 +941,7 @@ async def test_apply_on_a_turned_sheet_keeps_the_effective_margins(backend, rota
     )
 
 
+@pytest.mark.asyncio
 async def test_apply_with_margins_on_a_turned_sheet_writes_them_as_asked(backend):
     await _sheet(backend, "Rot")
     _rotated_a4(backend)
@@ -945,6 +969,7 @@ def _inch_sheet(backend, name: str = "In"):
     return lay
 
 
+@pytest.mark.asyncio
 async def test_row_reports_the_paper_units(backend):
     await _sheet(backend, "In")
     lay = _inch_sheet(backend)
@@ -956,6 +981,7 @@ async def test_row_reports_the_paper_units(backend):
     assert (await backend.page_setup_list("In"))[0]["paper_units"] == "mm"
 
 
+@pytest.mark.asyncio
 async def test_apply_names_a_paper_units_flip_and_its_consequence(backend):
     """The default setup plots in millimetres. On an inch-authored sheet that
     is a 25.4x rescale of every paper-space unit: the 16-unit frame used to
@@ -978,6 +1004,7 @@ async def test_apply_names_a_paper_units_flip_and_its_consequence(backend):
     assert again["changed"] == {} and again["warnings"] == []
 
 
+@pytest.mark.asyncio
 async def test_apply_can_keep_or_set_the_paper_units(backend):
     await _sheet(backend, "In")
     lay = _inch_sheet(backend)
@@ -1006,18 +1033,21 @@ async def test_apply_can_keep_or_set_the_paper_units(backend):
     assert int(lay.dxf_layout.dxf.plot_paper_units) == 0
 
 
+@pytest.mark.asyncio
 async def test_apply_on_a_mm_sheet_warns_of_nothing(backend):
     await _sheet(backend)
     result = await backend.page_setup_apply(SHEET, resolve_page_setup("ISO_A3"))
     assert result["warnings"] == [] and "paper_units" not in result["changed"]
 
 
+@pytest.mark.asyncio
 async def test_plot_style_list_headless_is_the_catalog(backend):
     rows = await backend.plot_style_list()
     assert [row["name"] for row in rows] == list(CTB_CATALOG)
     assert all(row["source"] == "catalog" and row["installed"] is None for row in rows)
 
 
+@pytest.mark.asyncio
 async def test_dwt_write_capability_is_declared_false_headlessly(backend):
     assert backend.capabilities().to_dict()["features"]["dwt_write"]["supported"] is False
 
@@ -1164,6 +1194,7 @@ def com_backend(monkeypatch):
     return backend, document
 
 
+@pytest.mark.asyncio
 async def test_com_apply_issues_the_property_sequence(com_backend):
     backend, document = com_backend
     result = await backend.page_setup_apply("Layout1", resolve_page_setup("ISO_A3", "landscape"))
@@ -1189,6 +1220,7 @@ async def test_com_apply_issues_the_property_sequence(com_backend):
     assert "center" not in result["changed"]
 
 
+@pytest.mark.asyncio
 async def test_com_apply_extents_sets_plot_type_before_center_plot(com_backend):
     backend, document = com_backend
     result = await backend.page_setup_apply(
@@ -1201,6 +1233,7 @@ async def test_com_apply_extents_sets_plot_type_before_center_plot(com_backend):
     assert (await backend.page_setup_list("Layout1"))[0]["center"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_apply_clears_a_stale_center_plot_before_switching_to_layout(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1214,6 +1247,7 @@ async def test_com_apply_clears_a_stale_center_plot_before_switching_to_layout(c
     assert result["changed"]["center"] == [True, None]
 
 
+@pytest.mark.asyncio
 async def test_com_apply_restores_every_write_when_autocad_refuses_a_property(com_backend):
     """Nine writes had landed before CenterPlot in the shipped sequence, with
     nothing put back. Any refusal now unwinds the journal in reverse."""
@@ -1235,6 +1269,7 @@ async def test_com_apply_restores_every_write_when_autocad_refuses_a_property(co
     ], "unwound in reverse write order"
 
 
+@pytest.mark.asyncio
 async def test_com_apply_restores_the_custom_scale_too(com_backend):
     backend, document = com_backend
     layout = _FakeLayout("Layout1", MEDIA, refuse=("UseStandardScale",))
@@ -1245,6 +1280,7 @@ async def test_com_apply_restores_the_custom_scale_too(com_backend):
     assert calls == [("call", "SetCustomScale", 5.0, 1.0), ("call", "SetCustomScale", 1.0, 1.0)]
 
 
+@pytest.mark.asyncio
 async def test_com_apply_custom_scale_uses_set_custom_scale(com_backend):
     backend, document = com_backend
     await backend.page_setup_apply("Layout1", resolve_page_setup("ISO_A3", scale="5:1"))
@@ -1254,6 +1290,7 @@ async def test_com_apply_custom_scale_uses_set_custom_scale(com_backend):
     assert not any(entry[:2] == ("set", "StandardScale") for entry in log)
 
 
+@pytest.mark.asyncio
 async def test_com_apply_refuses_margins_before_any_write(com_backend):
     backend, document = com_backend
     with pytest.raises(ValueError, match="margins_mm"):
@@ -1263,6 +1300,7 @@ async def test_com_apply_refuses_margins_before_any_write(com_backend):
     assert document.Layouts.Item("Layout1").log == []
 
 
+@pytest.mark.asyncio
 async def test_com_apply_restores_the_device_when_the_media_name_is_unknown(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1285,6 +1323,7 @@ A3_MEDIA_WITH_BLEED = (
 )
 
 
+@pytest.mark.asyncio
 async def test_com_apply_writes_a_full_bleed_media_the_device_offers(com_backend):
     """Issue #18 on the live engine: the canonical name is checked against
     GetCanonicalMediaNames() and written as CanonicalMediaName unchanged."""
@@ -1308,6 +1347,7 @@ async def test_com_apply_writes_a_full_bleed_media_the_device_offers(com_backend
     ]
 
 
+@pytest.mark.asyncio
 async def test_com_apply_refuses_a_full_bleed_media_the_device_lacks_by_name(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")  # MEDIA: no full-bleed names
@@ -1342,6 +1382,7 @@ def _layout_on_pdf_device(document, **kwargs):
     return layout
 
 
+@pytest.mark.asyncio
 async def test_com_apply_puts_the_media_back_when_the_device_switch_replaced_it(com_backend):
     """Measured live: refusing a media unknown on the new device used to leave
     the layout on the old device with that device's *default* media (ANSI_A),
@@ -1356,6 +1397,7 @@ async def test_com_apply_puts_the_media_back_when_the_device_switch_replaced_it(
     assert (await backend.page_setup_list("Layout1"))[0]["paper"] == "ISO_A3"
 
 
+@pytest.mark.asyncio
 async def test_com_apply_late_refusal_unwinds_through_the_device_switch(com_backend):
     """The media journaled *after* the device switch is the new device's
     default; only the pre-switch snapshot can put ISO_A3 back."""
@@ -1383,6 +1425,7 @@ class _StickyMediaLayout(_FakeLayout):
         super().__setattr__(attr, value)
 
 
+@pytest.mark.asyncio
 async def test_com_apply_reports_what_the_unwind_could_not_put_back(com_backend):
     backend, document = com_backend
     layout = _StickyMediaLayout("Layout1", TWO_DEVICES)
@@ -1398,6 +1441,7 @@ async def test_com_apply_reports_what_the_unwind_could_not_put_back(com_backend)
     assert layout.ConfigName == PDF_DEVICE and layout.CanonicalMediaName != ISO_A3_MEDIA
 
 
+@pytest.mark.asyncio
 async def test_com_apply_refuses_model_and_unknown_layouts(com_backend):
     backend, _ = com_backend
     with pytest.raises(ValueError, match="Model"):
@@ -1406,6 +1450,7 @@ async def test_com_apply_refuses_model_and_unknown_layouts(com_backend):
         await backend.page_setup_apply("Nope", resolve_page_setup("ISO_A3"))
 
 
+@pytest.mark.asyncio
 async def test_com_list_reads_the_properties(com_backend):
     backend, _ = com_backend
     rows = await backend.page_setup_list()
@@ -1419,6 +1464,7 @@ async def test_com_list_reads_the_properties(com_backend):
     assert row["center"] is None, "acLayout: CenterPlot is not applicable"
 
 
+@pytest.mark.asyncio
 async def test_com_list_never_scales_the_paper_by_paper_units(com_backend):
     """GetPaperSize / GetPaperMargins are millimetres under PaperUnits=0 too
     (measured live) — the 25.4 factor listed every imperial layout as
@@ -1435,6 +1481,7 @@ async def test_com_list_never_scales_the_paper_by_paper_units(com_backend):
     assert (await backend.page_setup_list("Layout1"))[0]["size_mm"] == [420.0, 297.0]
 
 
+@pytest.mark.asyncio
 async def test_com_list_reports_center_for_an_extents_plot(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1444,6 +1491,7 @@ async def test_com_list_reports_center_for_an_extents_plot(com_backend):
     assert (await backend.page_setup_list("Layout1"))[0]["center"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_declares_dwt_write():
     pytest.importorskip("win32com.client", reason="pywin32 not installed")
     from backends.com_backend import ComBackend
@@ -1451,6 +1499,7 @@ async def test_com_declares_dwt_write():
     assert ComBackend().capabilities().to_dict()["features"]["dwt_write"]["supported"] is True
 
 
+@pytest.mark.asyncio
 async def test_com_list_reports_the_paper_units(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1459,6 +1508,7 @@ async def test_com_list_reports_the_paper_units(com_backend):
     assert (await backend.page_setup_list("Layout1"))[0]["paper_units"] == "inches"
 
 
+@pytest.mark.asyncio
 async def test_com_list_turns_the_margins_with_a_rotated_sheet(com_backend):
     """GetPaperMargins reads PLOTSETTINGS 40-43 — the media's own frame, the
     fields the DXF row reads — so a rotated sheet turns them the same way."""
@@ -1474,6 +1524,7 @@ async def test_com_list_turns_the_margins_with_a_rotated_sheet(com_backend):
     assert (await backend.page_setup_list("Layout1"))[0]["margins_mm"] == [20.0, 20.0, 7.5, 7.5]
 
 
+@pytest.mark.asyncio
 async def test_com_apply_names_a_paper_units_flip(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1491,6 +1542,7 @@ async def test_com_apply_names_a_paper_units_flip(com_backend):
     assert again["changed"] == {} and again["warnings"] == []
 
 
+@pytest.mark.asyncio
 async def test_com_apply_keeps_or_sets_the_paper_units(com_backend):
     backend, document = com_backend
     layout = document.Layouts.Item("Layout1")
@@ -1510,6 +1562,7 @@ async def test_com_apply_keeps_or_sets_the_paper_units(com_backend):
     assert inches["warnings"] == []
 
 
+@pytest.mark.asyncio
 async def test_com_apply_on_a_rotated_sheet_reports_the_margins_that_moved(com_backend):
     """COM cannot write margins (they come from the .pc3), so resetting
     PlotRotation on a turned sheet moves the effective margins — and the row

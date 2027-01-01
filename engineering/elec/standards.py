@@ -7,7 +7,11 @@ against. A source is a starting point for the designer, not the signed
 project - see the README's engineer sign-off note.
 
 Every entry was checked on the web on 2026-12-20. The list is deliberately
-short: an article the package does not use is not cited.
+short: an article the package does not use is not cited. Several public links
+are manufacturer or training-material summaries, not the licensed TS text;
+they are starting points for review, not a substitute for the applicable
+standard or an engineer's signed design. The registry does not claim that a
+secondary source is normative.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ REFERENCES: tuple[Reference, ...] = (
         "TS HD 60364-4-41 - Alçak gerilim elektrik tesisleri, Bölüm 4-41: "
         "Elektrik çarpmasına karşı koruma",
         "411.3.3 - 32 A'ye kadar olan son devre prizlerde, 30 mA'yi geçmeyen "
-        "başlatma akımıyla koruma yapan kaçak akım rölesi",
+        "artık akımıyla koruma yapan kaçak akım rölesi",
         "https://www.yilkomer.com/wp-content/uploads/2021/11/"
         "Kacak-Akim-Rolesi-Teknik-Secimi-ve-Standartlar.pdf",
         "rcd_socket_ma = 30 mA (config.py)",
@@ -48,9 +52,9 @@ REFERENCES: tuple[Reference, ...] = (
         "hd60364-4-43",
         "TS HD 60364-4-43 - Aşırı akıma karşı koruma",
         "Ib ≤ In ≤ Iz (ve I2 ≤ 1,45 × Iz)",
-        "https://www.vektorx.com/rehber/"
-        "kw-gore-kablo-kesiti-hesaplama-sik-sorulan-sorular/",
-        "protective device and ampacity ordering (schedule.py)",
+        "https://library.e.abb.com/public/114371fcc8e0456096db42d614bead67/"
+        "2CDC400002D0201_view.pdf",
+        "protective device and ampacity ordering (schedule.py); verify the licensed TS text",
     ),
     Reference(
         "hd60364-5-52-b",
@@ -67,8 +71,7 @@ REFERENCES: tuple[Reference, ...] = (
         "TS HD 60364-5-52 - düzeltme katsayıları",
         "Çizelge B.52.14 (ortam sıcaklığı, PVC: 35 °C 0,94 / 40 °C 0,87) ve "
         "Çizelge B.52.17 (gruplama: 2 devre 0,80 / 3 devre 0,70 / 4 devre 0,65)",
-        "https://www.vektorx.com/rehber/"
-        "kw-gore-kablo-kesiti-hesaplama-sik-sorulan-sorular/",
+        "https://www.vektorx.com/rehber/kw-gore-kablo-kesiti-hesaplama-sik-sorulan-sorular/",
         "TEMP_FACTOR / GROUP_FACTOR (schedule.py)",
     ),
     Reference(
@@ -109,8 +112,7 @@ REFERENCES: tuple[Reference, ...] = (
     ),
     Reference(
         "en54-14-6.5.2.3",
-        "TS EN 54-14 - yangın algılama sistemlerinin planlanması, tasarımı, "
-        "kurulumu ve bakımı",
+        "TS EN 54-14 - yangın algılama sistemlerinin planlanması, tasarımı, kurulumu ve bakımı",
         "6.5.2.3 - duman dedektörü yerleşimi: azami algılama yarıçapı 6,2 m",
         "https://www.emo.org.tr/ekler/e59cd57158866fd_ek.pdf",
         "duman dedektörü yerleşim notu (README, bilinen eksikler)",

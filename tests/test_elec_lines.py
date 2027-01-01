@@ -59,6 +59,8 @@ def test_route_refusals():
         route_points((1.0, 1.0), (1.0, 1.0))
     with pytest.raises(ValueError, match="non-empty list"):
         route_points((0.0, 0.0), (1.0, 1.0), waypoints=[])
+    with pytest.raises(ValueError, match="non-empty list"):
+        route_points((0.0, 0.0), (1.0, 1.0), "waypoints")
 
 
 @pytest.mark.asyncio
@@ -68,7 +70,12 @@ async def test_each_kind_draws_on_its_own_layer_with_a_payload(backend, kind):
         backend, {"x": 0.0, "y": 0.0}, {"x": 3000.0, "y": 1000.0}, kind, label="D1"
     )
     assert result["ok"] is True
-    assert result["layer"] == role_layer(DEFAULT_CONFIG, {"control": "control_line", "circuit": "circuit_line", "low_current": "low_current_line"}[kind])
+    assert result["layer"] == role_layer(
+        DEFAULT_CONFIG,
+        {"control": "control_line", "circuit": "circuit_line", "low_current": "low_current_line"}[
+            kind
+        ],
+    )
     assert result["length_mm"] == pytest.approx(4000.0)
     assert result["label_handle"]
     payload = await read_payload(backend, result["handle"])
@@ -101,6 +108,8 @@ async def test_refusals_fire_before_any_write(backend):
         await draw_line(backend, {}, {"x": 1.0, "y": 1.0})
     with pytest.raises(ValueError, match="is not in the drawing"):
         await draw_line(backend, {"handle": "DEADBEEF"}, {"x": 1.0, "y": 1.0})
+    with pytest.raises(ValueError, match="route must be"):
+        await draw_line(backend, {"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 1.0}, route=42)
 
 
 @pytest.mark.asyncio

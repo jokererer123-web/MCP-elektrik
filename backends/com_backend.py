@@ -9446,6 +9446,7 @@ class ComBackend(ComCheckpoints, AutoCADBackend):
         base_y=0.0,
         overwrite=False,
         create_layers=False,
+        description=None,
     ) -> dict:
         """A block definition with ATTDEFs from typed specs, through ActiveX.
 
@@ -9478,6 +9479,10 @@ class ComBackend(ComCheckpoints, AutoCADBackend):
         ents = validate_entity_specs(entities)
         atts = validate_attdef_specs(attdefs)
         base_xy = validate_base_point(base_x, base_y)
+        if description is not None and not isinstance(description, str):
+            raise TypeError(
+                f"block_define: description must be a string or None, got {description!r}."
+            )
         wanted_layers = referenced_layers(ents)
         # acAlignmentLeft / Center / Right / MiddleCenter
         align_map = {"left": 0, "center": 1, "right": 2, "middle_center": 10}
@@ -9527,6 +9532,8 @@ class ComBackend(ComCheckpoints, AutoCADBackend):
                 for member in members:
                     member.Delete()
                 block.Origin = base
+            if description is not None:
+                block.Comments = description
             for spec in ents:
                 kind = spec["type"]
                 if kind == "line":

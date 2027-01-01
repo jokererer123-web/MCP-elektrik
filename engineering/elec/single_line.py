@@ -14,11 +14,22 @@ drafting basis as the symbols; no standard fixes a diagram's box size.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Mapping
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from engineering.elec.config import DEFAULT_CONFIG, ElecConfig
 from engineering.elec.layers import ensure_layers, role_layer
-from engineering.elec.schedule import compute_circuit, design_current, protective_device
+from engineering.elec.schedule import (
+    AMPACITY_SINGLE,
+    AMPACITY_THREE,
+    CONVENTIONAL_TRIPPING_FACTOR,
+    breaker_curve,
+    compute_circuit,
+    conventional_tripping_current,
+    correction_factors,
+    protective_device,
+    voltage_drop_pct,
+)
 
 if TYPE_CHECKING:
     from backends.base import AutoCADBackend
@@ -46,6 +57,78 @@ def _finite(value, where: str) -> float:
     return number
 
 
+def _positive(value, where: str) -> float:
+    number = _finite(value, where)
+    if number <= 0.0:
+        raise ValueError(f"{where}: must be greater than zero, got {number:g}.")
+    return number
+
+
+def _supply_from_current(supply: Mapping[str, Any], *, panel: str, config: ElecConfig) -> dict:
+    """Build and check a supply row when the caller knows ``Ib`` directly."""
+    ib = _positive(supply.get("ib_a"), "supply.ib_a")
+    curve = breaker_curve(supply.get("curve", "C"))
+    phase = supply.get("phase", "three")
+    if phase not in ("single", "three"):
+        raise ValueError("supply.phase must be 'single' or 'three'.")
+    method = supply.get("method", "B2")
+    if method not in ("B1", "B2", "C"):
+        raise ValueError("supply.method must be 'B1', 'B2' or 'C'.")
+    kind = supply.get("kind", "socket")
+    if kind not in ("lighting", "socket", "motor"):
+        raise ValueError("supply.kind must be 'lighting', 'socket' or 'motor'.")
+    length = _positive(supply.get("length_m", 10.0), "supply.length_m")
+    cos_phi = _finite(supply.get("cos_phi", config.cos_phi), "supply.cos_phi")
+    if cos_phi <= 0.0 or cos_phi > 1.0:
+        raise ValueError(f"supply.cos_phi must be in (0, 1], got {cos_phi:g}.")
+    section = _positive(supply.get("section_mm2", 10.0), "supply.section_mm2")
+    table = (AMPACITY_SINGLE if phase == "single" else AMPACITY_THREE).get(method)
+    if table is None or section not in table:
+        available = ", ".join(str(item) for item in sorted(table or {}))
+        raise ValueError(
+            f"supply.section_mm2 must be a cited {phase}-phase/{method} section; "
+            f"available: {available or 'none'}."
+        )
+    k1, k2 = correction_factors(
+        supply.get("ambient_c", 30.0), supply.get("circuits_in_conduit", 1), config
+    )
+    iz_table = table[section]
+    iz = iz_table * k1 * k2
+    in_a = protective_device(ib, curve)
+    i2 = conventional_tripping_current(in_a, curve)
+    drop_limit = config.drop_limit_motor_pct if kind == "motor" else config.drop_limit_lighting_pct
+    drop = voltage_drop_pct(ib, length, section, phase, config, cos_phi)
+    notes: list[str] = []
+    if not ib <= in_a <= iz:
+        notes.append(f"Ib/In/Iz coordination failed: {ib:g} <= {in_a:g} <= {iz:g} A required")
+    if i2 > CONVENTIONAL_TRIPPING_FACTOR * iz:
+        notes.append("I2 exceeds 1.45 × Iz; choose a smaller device or larger conductor")
+    if drop > drop_limit:
+        notes.append(f"gerilim düşümü {drop:.2f}% sınırı {drop_limit:g}% aşıyor")
+    return {
+        "id": f"{panel}-G",
+        "name": "Besleme",
+        "kind": kind,
+        "phase": phase,
+        "method": method,
+        "cos_phi": cos_phi,
+        "length_m": length,
+        "ib_a": round(ib, 3),
+        "in_a": in_a,
+        "i2_a": round(i2, 3),
+        "curve": curve,
+        "section_mm2": section,
+        "iz_table_a": iz_table,
+        "k1": k1,
+        "k2": k2,
+        "iz_a": round(iz, 3),
+        "drop_pct": round(drop, 3),
+        "drop_limit_pct": drop_limit,
+        "ok": not notes,
+        "notes": notes,
+    }
+
+
 def single_line_rows(spec: Mapping[str, Any], config: ElecConfig | None = None) -> dict:
     """Validate the spec and compute the supply row and every branch row.
 
@@ -67,9 +150,7 @@ def single_line_rows(spec: Mapping[str, Any], config: ElecConfig | None = None) 
         raise ValueError("single_line: 'supply' must be an object.")
     if supply.get("ib_a") is None:
         if supply.get("power_w") is None:
-            raise ValueError(
-                "single_line: supply needs 'power_w' (and phase / cos_phi) or 'ib_a'."
-            )
+            raise ValueError("single_line: supply needs 'power_w' (and phase / cos_phi) or 'ib_a'.")
         supply_row = compute_circuit(
             {
                 "id": f"{panel}-G",
@@ -80,22 +161,15 @@ def single_line_rows(spec: Mapping[str, Any], config: ElecConfig | None = None) 
                 "cos_phi": supply.get("cos_phi"),
                 "length_m": supply.get("length_m", 10.0),
                 "method": supply.get("method", "B2"),
+                "curve": supply.get("curve"),
+                "min_section_mm2": supply.get("min_section_mm2"),
                 "ambient_c": supply.get("ambient_c", 30.0),
                 "circuits_in_conduit": supply.get("circuits_in_conduit", 1),
             },
             cfg,
         )
     else:
-        ib = _finite(supply.get("ib_a"), "supply.ib_a")
-        curve = str(supply.get("curve", "C"))
-        supply_row = {
-            "id": f"{panel}-G",
-            "ib_a": round(ib, 3),
-            "in_a": protective_device(ib, curve),
-            "curve": curve,
-            "section_mm2": _finite(supply.get("section_mm2", 10.0), "supply.section_mm2"),
-            "ok": True,
-        }
+        supply_row = _supply_from_current(supply, panel=panel, config=cfg)
     circuits = spec.get("circuits") or []
     if not isinstance(circuits, (list, tuple)) or not circuits:
         raise ValueError("single_line: 'circuits' must be a non-empty list.")
@@ -105,16 +179,25 @@ def single_line_rows(spec: Mapping[str, Any], config: ElecConfig | None = None) 
         row["index"] = index
         rows.append(row)
     rcd = spec.get("rcd")
+    if rcd is not None and not isinstance(rcd, Mapping):
+        raise ValueError("single_line: 'rcd' must be an object when supplied.")
     rcd_ma = cfg.rcd_socket_ma
     if isinstance(rcd, Mapping) and rcd.get("socket_ma") is not None:
-        rcd_ma = _finite(rcd.get("socket_ma"), "rcd.socket_ma")
+        rcd_ma = _positive(rcd.get("socket_ma"), "rcd.socket_ma")
+    design_ok = supply_row["ok"] and all(row["ok"] for row in rows)
     return {
         "panel": panel,
         "board": board,
         "supply": supply_row,
         "circuits": rows,
         "rcd_ma": rcd_ma,
-        "consistent": True,
+        "ok": design_ok,
+        # ``consistent`` now includes the design checks, not just the fact that
+        # both outputs shared a function. The drawing can still be produced for
+        # review, but it is explicitly marked not design-ready.
+        "consistent": design_ok,
+        "design_ok": design_ok,
+        "rows_match_schedule": True,
         "basis": "branch rows are compute_circuit() output - the same rows the load schedule draws",
     }
 
@@ -177,12 +260,14 @@ async def draw_single_line(
     handles: dict[str, Any] = {"board": [], "branches": []}
     # the board
     handles["board"].append(await box(0.0, 0.0, BOARD_W, height, panel_layer))
-    handles["board"].append(
-        await text(rows["panel"], 0.0, height / 2.0 - 8.0, 4.0, text_layer)
-    )
+    handles["board"].append(await text(rows["panel"], 0.0, height / 2.0 - 8.0, 4.0, text_layer))
     # the incoming supply, the main breaker and the RCD, stacked at the top
-    handles["supply_line"] = await line(0.0, height / 2.0 + 25.0, 0.0, height / 2.0 - 8.0, line_layer)
-    handles["main_breaker"] = await box(0.0, height / 2.0 - 16.0, BREAKER_W, BREAKER_H, symbol_layer)
+    handles["supply_line"] = await line(
+        0.0, height / 2.0 + 25.0, 0.0, height / 2.0 - 8.0, line_layer
+    )
+    handles["main_breaker"] = await box(
+        0.0, height / 2.0 - 16.0, BREAKER_W, BREAKER_H, symbol_layer
+    )
     handles["main_label"] = await text(
         f"Q1 {rows['supply']['in_a']:g} A", 9.0, height / 2.0 - 17.0, 2.5, text_layer
     )
@@ -210,7 +295,10 @@ async def draw_single_line(
         handles["branches"].append(branch)
 
     return {
-        "ok": True,
+        # ``ok`` is the design verdict; ``drawn`` separately reports that the
+        # review diagram was written even when a limit was violated.
+        "ok": rows["ok"],
+        "drawn": True,
         "panel": rows["panel"],
         "board": rows["board"],
         "handles": handles,
@@ -224,6 +312,8 @@ async def draw_single_line(
         "circuits": rows["circuits"],
         "rcd_ma": rows["rcd_ma"],
         "consistent": rows["consistent"],
+        "design_ok": rows["design_ok"],
+        "rows_match_schedule": rows["rows_match_schedule"],
         "basis": rows["basis"],
         "insert": [ox, oy],
         "board_size_mm": [BOARD_W, height],

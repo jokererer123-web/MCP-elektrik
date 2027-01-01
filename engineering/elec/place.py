@@ -28,10 +28,11 @@ from __future__ import annotations
 
 import asyncio
 import math
-from typing import TYPE_CHECKING, Any, Mapping
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from engineering.elec.catalogue import insert_symbol
-from engineering.elec.config import DEFAULT_CONFIG, ElecConfig
+from engineering.elec.config import DEFAULT_CONFIG, ElecConfig, length_to_drawing, length_to_mm
 from engineering.elec.symbols import FAMILIES
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ def _centroid(polygon: list[tuple[float, float]]) -> tuple[float, float]:
     area = 0.0
     cx = 0.0
     cy = 0.0
-    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+    for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
         cross = x0 * y1 - x1 * y0
         area += cross
         cx += (x0 + x1) * cross
@@ -92,9 +93,7 @@ def _centroid(polygon: list[tuple[float, float]]) -> tuple[float, float]:
     return (cx / (3.0 * area), cy / (3.0 * area))
 
 
-def _point_rect_distance(
-    px: float, py: float, rect: tuple[float, float, float, float]
-) -> float:
+def _point_rect_distance(px: float, py: float, rect: tuple[float, float, float, float]) -> float:
     """Distance from a point to an axis-aligned rect (cx, cy, w, d); 0 inside."""
     cx, cy, w, d = rect
     dx = max(abs(px - cx) - w / 2.0, 0.0)
@@ -105,6 +104,10 @@ def _point_rect_distance(
 def _room_kind(name: str) -> str:
     folded = name.replace("İ", "i").lower()
     return "bathroom" if any(word in folded for word in _BATHROOM_WORDS) else "room"
+
+
+_ROOM_KINDS = {"room", "bathroom"}
+_BATHROOM_KIND_ALIASES = {"bath", "wc", "toilet"}
 
 
 def _normalize_room(room: Mapping[str, Any], index: int) -> dict:
@@ -144,9 +147,22 @@ def _normalize_room(room: Mapping[str, Any], index: int) -> dict:
         if w <= 0 or d <= 0:
             raise ValueError(f"{b_where}: 'w' and 'd' must be greater than zero.")
         parsed_bath = {"at": at, "w": w, "d": d}
+    name = str(room.get("name") or f"Oda{index + 1}")
+    supplied_kind = room.get("kind")
+    if supplied_kind is None:
+        kind = _room_kind(name)
+    else:
+        if not isinstance(supplied_kind, str):
+            raise ValueError(f"{where}.kind must be 'room' or 'bathroom', got {supplied_kind!r}.")
+        normalized_kind = supplied_kind.strip().lower()
+        if normalized_kind in _BATHROOM_KIND_ALIASES:
+            normalized_kind = "bathroom"
+        if normalized_kind not in _ROOM_KINDS:
+            raise ValueError(f"{where}.kind must be 'room' or 'bathroom', got {supplied_kind!r}.")
+        kind = normalized_kind
     return {
-        "name": str(room.get("name") or f"Oda{index + 1}"),
-        "kind": _room_kind(str(room.get("name") or "")),
+        "name": name,
+        "kind": kind,
         "polygon": points,
         "doors": parsed_doors,
         "bath": parsed_bath,
@@ -201,18 +217,16 @@ async def read_plan(backend: AutoCADBackend) -> dict:
     }
 
 
-def _wall_runs(polygon: list[tuple[float, float]]) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    return list(zip(polygon, polygon[1:] + polygon[:1]))
+def _wall_runs(
+    polygon: list[tuple[float, float]],
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    return list(zip(polygon, polygon[1:] + polygon[:1], strict=True))
 
 
-def _wall_direction(
+def _nearest_wall(
     polygon: list[tuple[float, float]], at: tuple[float, float]
-) -> tuple[float, float, float]:
-    """The unit direction and angle of the wall nearest ``at``.
-
-    The door's wall is the polygon segment closest to the hinge point, so a
-    door typed on a wall line is placed along that wall, not across it.
-    """
+) -> tuple[float, float, float, float, float, float, float]:
+    """Return the nearest wall's endpoints, unit direction and angle."""
     best = None
     for (x0, y0), (x1, y1) in _wall_runs(polygon):
         dx, dy = x1 - x0, y1 - y0
@@ -220,14 +234,70 @@ def _wall_direction(
         if length < 1e-9:
             continue
         ux, uy = dx / length, dy / length
-        # distance from the point to the segment
         t = max(0.0, min(length, (at[0] - x0) * ux + (at[1] - y0) * uy))
         distance = math.hypot(at[0] - (x0 + ux * t), at[1] - (y0 + uy * t))
         if best is None or distance < best[0]:
-            best = (distance, (ux, uy), math.degrees(math.atan2(uy, ux)))
+            best = (distance, x0, y0, x1, y1, ux, uy)
     if best is None:
         raise ValueError("elec place: a room polygon has no usable wall segment.")
-    return best[1][0], best[1][1], best[2]
+    _distance, x0, y0, x1, y1, ux, uy = best
+    return x0, y0, x1, y1, ux, uy, math.degrees(math.atan2(uy, ux))
+
+
+def _wall_direction(
+    polygon: list[tuple[float, float]], at: tuple[float, float]
+) -> tuple[float, float, float]:
+    """The unit direction and angle of the wall nearest ``at``."""
+    _x0, _y0, _x1, _y1, ux, uy, angle = _nearest_wall(polygon, at)
+    return ux, uy, angle
+
+
+def _point_on_segment(
+    point: tuple[float, float],
+    start: tuple[float, float],
+    end: tuple[float, float],
+    tolerance: float = 1e-6,
+) -> bool:
+    """Whether ``point`` lies on the finite wall segment, not its extension."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    if length <= tolerance:
+        return False
+    t = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / (length * length)
+    if t < -tolerance or t > 1.0 + tolerance:
+        return False
+    projected = (start[0] + t * dx, start[1] + t * dy)
+    return math.dist(point, projected) <= tolerance
+
+
+def _point_in_polygon(point: tuple[float, float], polygon: list[tuple[float, float]]) -> bool:
+    """Ray-casting test with boundary points counted as inside."""
+    x, y = point
+    inside = False
+    for start, end in _wall_runs(polygon):
+        if _point_on_segment(point, start, end):
+            return True
+        x0, y0 = start
+        x1, y1 = end
+        if (y0 > y) != (y1 > y):
+            crossing_x = (x1 - x0) * (y - y0) / (y1 - y0) + x0
+            if x < crossing_x:
+                inside = not inside
+    return inside
+
+
+def _polygon_distance(point: tuple[float, float], polygon: list[tuple[float, float]]) -> float:
+    """Distance to the room boundary, used when a door offset is refused."""
+    distances = []
+    for start, end in _wall_runs(polygon):
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length2 = dx * dx + dy * dy
+        if length2 <= 1e-18:
+            distances.append(math.dist(point, start))
+            continue
+        t = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length2))
+        distances.append(math.dist(point, (start[0] + t * dx, start[1] + t * dy)))
+    return min(distances, default=0.0)
 
 
 def _socket_points(
@@ -235,13 +305,17 @@ def _socket_points(
 ) -> list[tuple[float, float, float]]:
     """Points along the walls at ``spacing``, with the wall angle (degrees)."""
     points: list[tuple[float, float, float]] = []
+    if not math.isfinite(spacing) or spacing <= 0.0:
+        raise ValueError(f"socket spacing must be finite and positive, got {spacing!r}.")
     for (x0, y0), (x1, y1) in _wall_runs(polygon):
         length = math.hypot(x1 - x0, y1 - y0)
-        if length <= spacing:
+        if length <= 1e-9:
             continue
         angle = math.degrees(math.atan2(y1 - y0, x1 - x0))
         ux, uy = (x1 - x0) / length, (y1 - y0) / length
-        t = spacing / 2.0
+        # A short wall still gets one socket at its midpoint. Skipping walls
+        # shorter than the spacing silently leaves whole rooms unprotected.
+        t = min(spacing / 2.0, length / 2.0)
         while t < length:
             points.append((x0 + ux * t, y0 + uy * t, angle))
             t += spacing
@@ -311,29 +385,60 @@ async def place_symbols(
             }
         )
 
+    warnings: list[str] = []
+
+    def _omit(
+        symbol: str | None,
+        room: str,
+        reason: str,
+        at: tuple[float, float] | None,
+        distance: float | None = None,
+    ) -> None:
+        omitted.append(
+            {
+                "symbol": symbol,
+                "room": room,
+                "reason": reason,
+                "distance_mm": (
+                    round(length_to_mm(cfg, distance), 1) if distance is not None else None
+                ),
+                "at": list(at) if at is not None else None,
+            }
+        )
+
+    zone2_band = length_to_drawing(cfg, cfg.bathroom_zone2_band_mm)
+    socket_exclusion = length_to_drawing(cfg, cfg.bathroom_socket_exclusion_mm)
+    wall_spacing = length_to_drawing(cfg, cfg.socket_wall_spacing_mm)
+    switch_offset_mm = cfg.switch_door_offset_mm
+    socket_gap_mm = cfg.socket_switch_gap_mm
+
     for room in normalized:
         name = room["name"]
         polygon = room["polygon"]
         kind = room["kind"]
         bath = room["bath"]
+        if kind == "bathroom" and bath is None:
+            # Without the bath/shower footprint there is no defensible zone
+            # test. Do not silently place mains devices in an unclassified room.
+            warnings.append(f"{name}: bathroom bath geometry is missing; devices omitted")
+            _omit(None, name, "bathroom_zone_geometry_missing", None)
+            continue
         zone1: tuple[float, float, float, float] | None = None
-        if bath is not None:
+        if kind == "bathroom" and bath is not None:
             bx, by = bath["at"]
             zone1 = (bx, by, bath["w"], bath["d"])
 
         # -- luminaire at the measured centroid --------------------------------
         cx, cy = _centroid(polygon)
-        if kind == "bathroom" and zone1 is not None:
+        if zone1 is not None:
             distance = _point_rect_distance(cx, cy, zone1)
-            if distance < cfg.bathroom_zone2_band_mm:
-                omitted.append(
-                    {
-                        "symbol": luminaire,
-                        "room": name,
-                        "reason": "bathroom_zone2_luminaire_needs_ipx4",
-                        "distance_mm": round(distance, 1),
-                        "at": [cx, cy],
-                    }
+            if distance < zone2_band:
+                _omit(
+                    luminaire,
+                    name,
+                    "bathroom_zone2_luminaire_needs_ipx4",
+                    (cx, cy),
+                    distance,
                 )
             else:
                 await _place(luminaire, cx, cy, 0.0, name, "room_centroid", "luminaire")
@@ -344,72 +449,58 @@ async def place_symbols(
         for door in room.get("doors") or []:
             hx, hy = door["at"]
             swing = door["swing_deg"]
-            wx, wy, wall_angle = _wall_direction(polygon, (hx, hy))
-            # The switch goes along the wall, on the side the leaf swings away
-            # from: the component of the swing along the wall picks the side.
+            x0, y0, x1, y1, wx, wy, wall_angle = _nearest_wall(polygon, (hx, hy))
+            # The component of the swing along the wall picks the side opposite
+            # the leaf. A candidate beyond the finite wall is omitted rather
+            # than drawn outside the room or on another wall's extension.
             swing_ux, swing_uy = _unit(swing)
             sign = -1.0 if (swing_ux * wx + swing_uy * wy) >= 0.0 else 1.0
-            switch_offset = sign * cfg.switch_door_offset_mm
-            sx = hx + wx * switch_offset
-            sy = hy + wy * switch_offset
-            socket_offset = sign * (cfg.switch_door_offset_mm + cfg.socket_switch_gap_mm)
-            px = hx + wx * socket_offset
-            py = hy + wy * socket_offset
-            if zone1 is not None:
-                switch_distance = _point_rect_distance(sx, sy, zone1)
-                if switch_distance < cfg.bathroom_zone2_band_mm:
-                    omitted.append(
-                        {
-                            "symbol": "switch_single",
-                            "room": name,
-                            "reason": "bathroom_zone2_switch",
-                            "distance_mm": round(switch_distance, 1),
-                            "at": [sx, sy],
-                        }
-                    )
-                else:
-                    await _place(
-                        "switch_single", sx, sy, wall_angle, name, "door_switch", "switch"
-                    )
-                socket_distance = _point_rect_distance(px, py, zone1)
-                if socket_distance < cfg.bathroom_socket_exclusion_mm:
-                    omitted.append(
-                        {
-                            "symbol": "socket_grounded",
-                            "room": name,
-                            "reason": "bathroom_socket_exclusion",
-                            "distance_mm": round(socket_distance, 1),
-                            "at": [px, py],
-                        }
-                    )
-                else:
-                    await _place(
-                        "socket_grounded", px, py, wall_angle, name, "door_socket", "socket"
-                    )
-            else:
-                await _place("switch_single", sx, sy, wall_angle, name, "door_switch", "switch")
-                await _place(
-                    "socket_grounded", px, py, wall_angle, name, "door_socket", "socket"
-                )
+            switch_offset = sign * length_to_drawing(cfg, switch_offset_mm)
+            socket_offset = sign * length_to_drawing(cfg, switch_offset_mm + socket_gap_mm)
+            candidates = (
+                (
+                    "switch_single",
+                    hx + wx * switch_offset,
+                    hy + wy * switch_offset,
+                    "door_switch",
+                    "switch",
+                    "door_switch_outside_room",
+                ),
+                (
+                    "socket_grounded",
+                    hx + wx * socket_offset,
+                    hy + wy * socket_offset,
+                    "door_socket",
+                    "socket",
+                    "door_socket_outside_room",
+                ),
+            )
+            for symbol, x, y, rule, family, outside_reason in candidates:
+                point = (x, y)
+                if not _point_on_segment(point, (x0, y0), (x1, y1)) or not _point_in_polygon(
+                    point, polygon
+                ):
+                    _omit(symbol, name, outside_reason, point, _polygon_distance(point, polygon))
+                    continue
+                if zone1 is not None:
+                    distance = _point_rect_distance(x, y, zone1)
+                    if family == "switch" and distance < zone2_band:
+                        _omit(symbol, name, "bathroom_zone2_switch", point, distance)
+                        continue
+                    if family == "socket" and distance < socket_exclusion:
+                        _omit(symbol, name, "bathroom_socket_exclusion", point, distance)
+                        continue
+                await _place(symbol, x, y, wall_angle, name, rule, family)
 
         # -- sockets along the walls ------------------------------------------
-        for x, y, angle in _socket_points(polygon, cfg.socket_wall_spacing_mm):
+        for x, y, angle in _socket_points(polygon, wall_spacing):
+            point = (x, y)
             if zone1 is not None:
                 distance = _point_rect_distance(x, y, zone1)
-                if distance < cfg.bathroom_socket_exclusion_mm:
-                    omitted.append(
-                        {
-                            "symbol": "socket_grounded",
-                            "room": name,
-                            "reason": "bathroom_socket_exclusion",
-                            "distance_mm": round(distance, 1),
-                            "at": [x, y],
-                        }
-                    )
+                if distance < socket_exclusion:
+                    _omit("socket_grounded", name, "bathroom_socket_exclusion", point, distance)
                     continue
-            await _place(
-                "socket_grounded", x, y, angle, name, "wall_socket", "socket"
-            )
+            await _place("socket_grounded", x, y, angle, name, "wall_socket", "socket")
 
     layers_created = await _layers_created(backend, cfg)
     return {
@@ -424,9 +515,15 @@ async def place_symbols(
             "doors": summary["doors"],
         },
         "plan": {"source": plan.get("source", "typed"), "rooms": summary["rooms"]},
+        "warnings": warnings,
         "heights": {
+            # Legacy keys stay in millimetres; the drawing-unit values and the
+            # unit itself are explicit for metre-modelled drawings.
             "switch_mm": cfg.switch_height_mm,
             "socket_mm": cfg.socket_height_mm,
+            "switch_height": length_to_drawing(cfg, cfg.switch_height_mm),
+            "socket_height": length_to_drawing(cfg, cfg.socket_height_mm),
+            "units": cfg.units,
             "basis": "drafting choice - not a standards value",
         },
         "layers_created": layers_created,
